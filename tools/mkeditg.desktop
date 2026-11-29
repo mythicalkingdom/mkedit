@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=mkeditg
+GenericName=Text editor
+Comment=A QEdit style editor for files of any size
+Exec=mkeditg %F
+Icon=mkeditg
+Terminal=false
+Categories=Utility;TextEditor;Development;
+MimeType=text/plain;
+Keywords=editor;text;QEdit;

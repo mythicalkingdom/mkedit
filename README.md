@@ -1,11 +1,12 @@
-# mkedit (Free Pascal)
+# mkedit and mkeditg (Free Pascal)
 
 A Linux terminal editor that follows **QEdit 2.x** (the DOS "quick editor"; its manual is not part of this repository): the same key assignments (Alt/Ctrl/function keys and the `^K ^Q ^O ^B`
 two-key commands), the same pull-down menus on Esc, the same status line, block types, kill buffer,
 scrap and scratch buffers, macros, windows and file ring. Like its sibling `mklist` it only ever
 keeps a **sliding 64K window** of a file in memory, so files of any size can be edited.
 
-    make                              # needs fpc 3.2+; produces build/mkedit
+    make                              # needs fpc 3.2+; produces build/mkedit (the terminal editor)
+    make gui                          # mkeditg, the GUI editor (needs Lazarus, see gui/README.md)
     make install PREFIX=$HOME/.local  # ~/.local/bin/mkedit
     make doctest                      # stress test of the sliding buffer (no terminal needed)
     make test                         # behavioural tests on a pty (python3 + `pip install pyte`)
@@ -13,6 +14,18 @@ keeps a **sliding 64K window** of a file in memory, so files of any size can be 
 
 `mkedit file 125` (or `file 125` at the prompt) starts at line 125. With no file name it asks for one (`File(s) to edit:`); wildcards and directories bring up a pick
 list. **F1** shows the key list (laid out like QEdit's help screen on wide terminals, followed by a scrollable list of every command with all its current keys and menu path), **Esc** the menus.
+
+## mkeditg, the GUI editor
+
+![mkeditg, light theme, with a selection made by the mouse](docs/mkeditg.png)
+
+`mkeditg` is the same editor in a window, drawn with BGRABitmap / BGRAControls on Lazarus in the style of mkbible:
+menu bar, tabs, line numbers, scroll bars that work on huge files, mouse selection, the system clipboard, find and
+replace dialogs, build log, light and dark themes. It runs on the same editing core, so everything below (keys, blocks,
+macros, undo, tools, the sliding buffer) applies to both. QEdit's keys are the default; `gui.keymap = cua` adds the
+usual desktop shortcuts (Ctrl+C, V, X, Z, S ...). See [gui/README.md](gui/README.md). Source layout: the core
+(`src/uApp.pas` and `app_*.inc`, `uDoc`, `uText`, `uDefs` ...) knows nothing about screens; `src/uTermApp.pas` is the
+terminal front end, `gui/` the GUI front end.
 
 ## How big files work
 
@@ -126,15 +139,19 @@ background (PgUp/PgDn) with the result showing at once, `S` to save them into th
 
 `tests/doctest.pas` is a randomized model test of the sliding buffer (jumps, inserts, deletes, saves
 and continued editing against an in-memory reference; LF, CRLF, no final newline, tiny and big files).
-`tests/run_tests.py` drives the real program on a pseudo-terminal and checks what ends up on disk and
+`tests/gui_tests.py` does the same for mkeditg on a nested X server (see gui/README.md).
+`tests/run_tests.py` drives the real terminal program on a pseudo-terminal and checks what ends up on disk and
 on the screen (`-k NAME` selects tests, `-v` prints the screen on failure).
 
 ## Source map
 
 | file | |
 |---|---|
-| `src/mkedit.pas` | start-up, command line |
-| `src/uApp.pas` + `app_*.inc` | the editor: windows, drawing, keys; `app_edit` typing/line commands, `app_block` blocks and buffers, `app_files` files/windows/macros/print, `app_search`, `app_ui` prompts/menus/help/dispatch |
+| `src/mkedit.pas` | start-up of the terminal editor |
+| `src/uApp.pas` + `app_*.inc` | the editor core, no screen code: windows, keys, all commands; `app_edit` typing/line commands, `app_block` blocks and buffers, `app_files` files/windows/macros/print, `app_search`, `app_tools` undo/build/grep/tags, `app_select` selections and clipboard, `app_exec` the command dispatcher. The front end supplies prompts, menus, help, drawing as virtual methods |
+| `src/uTermApp.pas` + `term_ui.inc` | the terminal front end (Video unit cell buffer, prompts, menus, help, colours) |
+| `src/uHelpData.pas`, `uSys.pas`, `uKeyDefs.pas` | shared: help data, the few OS calls, key names |
+| `gui/` | mkeditg: `uMain` (window, drawing, mouse), `uGuiApp` (the GUI front end of the core), `uDialogs`, `uTheme`, `uKeyMap` |
 | `src/uDoc.pas` | sliding-buffer document, temp-file chunk stacks, saving |
 | `src/uDefs.pas` | command list, default key bindings, menus, help text |
 | `src/uKeys.pas` | key decoder (modifiers, UTF-8, bracketed paste, hang-up) |

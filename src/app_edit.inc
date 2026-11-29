@@ -639,7 +639,7 @@ begin
     if dirn > 0 then i := 1 else i := Length(s);
     Inc(count);
     if (count and 4095) = 0 then
-      if KeyRead(k) and (k.code = kcEsc) then begin Msg('Aborted'); GoLine(CW.line); Exit; end;
+      if AbortRequested then begin Msg('Aborted'); GoLine(CW.line); Exit; end;
   end;
   GoLine(CW.line);
   Msg('No matching bracket');
@@ -893,7 +893,7 @@ begin
     except
       on E: Exception do begin Msg('Cannot write a temporary file'); Exit; end;
     end;
-    rc := fpSystem('(' + cmd + ') < "' + tin + '" > "' + tout + '" 2>&1');
+    rc := SysRun('(' + cmd + ') < "' + tin + '" > "' + tout + '" 2>&1');
     if (rc <> 0) or (not FileExists(tout)) then begin
       Msg('The command failed (status ' + IntToStr(rc) + '); the block is unchanged');
       Exit;

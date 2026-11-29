@@ -1,6 +1,6 @@
 { ===================================================================== prompts }
 
-function TApp.Prompt(const title, initial: string; out res: string): Boolean;
+function TTermApp.Prompt(const title, initial: string; out res: string): Boolean;
 var
   s: string;
   p, w, x, y, fw, cc, vstart: Integer;
@@ -76,21 +76,7 @@ begin
   until False;
 end;
 
-function TApp.PromptInt(const title: string; def, lo, hi: Integer; out v: Integer): Boolean;
-var
-  s: string;
-begin
-  Result := False;
-  if not Prompt(title, IntToStr(def), s) then Exit;
-  v := StrToIntDef(Trim(s), lo - 1);
-  if (v < lo) or (v > hi) then begin
-    Msg('Please enter a number from ' + IntToStr(lo) + ' to ' + IntToStr(hi));
-    Exit;
-  end;
-  Result := True;
-end;
-
-function TApp.AskKey(const text, valid: string): Char;
+function TTermApp.AskKey(const text, valid: string): Char;
 var
   k: TKey;
   c: Char;
@@ -132,7 +118,7 @@ begin
   Result := mi > Length(mask);
 end;
 
-function TApp.PickFile(const spec: string; out res: string): Boolean;
+function TTermApp.PickFile(const spec: string; out res: string): Boolean;
 var
   dir, mask: string;
   names: TStringList;
@@ -249,70 +235,9 @@ end;
 
 { ===================================================================== help }
 
-{ All keys bound to a command, in QEdit notation, shortest first. }
-function KeysFor(bindMap: TStringList; cmd: TCmd): string;
-var
-  i, p, j: Integer;
-  k: string;
-  list: TStringList;
-begin
-  list := TStringList.Create;
-  try
-    for i := 0 to bindMap.Count - 1 do
-      if TCmd(PtrInt(bindMap.Objects[i])) = cmd then begin
-        k := bindMap[i];
-        p := Pos(' ', k);
-        if p > 0 then k := KeyLabel(Copy(k, 1, p - 1)) + UpperCase(Copy(k, p + 1, MaxInt))
-        else k := KeyLabel(k);
-        list.Add(Format('%2d', [Length(k)]) + k);
-      end;
-    list.Sort;
-    Result := '';
-    for j := 0 to list.Count - 1 do begin
-      if Result <> '' then Result := Result + ', ';
-      Result := Result + Copy(list[j], 3, MaxInt);
-    end;
-  finally
-    list.Free;
-  end;
-end;
-
-{ "Esc F S": how to reach a command through the menus }
-function MenuPathFor(cmd: TCmd): string;
-var
-  m, i: Integer;
-begin
-  Result := '';
-  for m := 0 to High(Menus) do
-    for i := 0 to High(Menus[m].items) do
-      if Menus[m].items[i].cmd = cmd then
-        Exit('Esc ' + Menus[m].hot + ' ' + Menus[m].items[i].hot);
-end;
-
-type
-  THelpCat = record
-    title: string;
-    first, last: TCmd;
-  end;
-
-const
-  HelpCats: array[0..11] of THelpCat = (
-    (title: 'Cursor movement'; first: cmBegFile; last: cmWordRight),
-    (title: 'Editing'; first: cmAddLine; last: cmRedo),
-    (title: 'Blocks and buffers'; first: cmAppendScrbuff; last: cmUnmarkBlock),
-    (title: 'Files'; first: cmChangeFilename; last: cmWriteBlock),
-    (title: 'Windows'; first: cmCloseWindow; last: cmZoomWindow),
-    (title: 'Macros'; first: cmExecuteScrap; last: cmMacroWrite),
-    (title: 'Printing'; first: cmPrintAll; last: cmSetPrintPageSize),
-    (title: 'Tabs'; first: cmSetCtabwidth; last: cmTabRt),
-    (title: 'Find and replace'; first: cmFind; last: cmRepeatFind),
-    (title: 'Modes'; first: cmToggleBakups; last: cmToggleWordwrap),
-    (title: 'Other'; first: cmDos; last: cmMenuPrint),
-    (title: 'Programming'; first: cmCompile; last: cmTag));
-
 { The help screen scrolls: on a wide terminal the QEdit style overview comes first, then every
   command with all its keys (as currently bound) and its menu path. }
-procedure TApp.ShowHelp;
+procedure TTermApp.ShowHelp;
 const
   OVERVIEW_H = 33;
 var
@@ -438,26 +363,8 @@ end;
 
 { ===================================================================== menus }
 
-function KeyHint(bindMap: TStringList; cmd: TCmd): string;
-var
-  i, p: Integer;
-  k, best: string;
-begin
-  best := '';
-  for i := 0 to bindMap.Count - 1 do
-    if TCmd(PtrInt(bindMap.Objects[i])) = cmd then begin
-      k := bindMap[i];
-      if k = 'ESC' then Continue;
-      p := Pos(' ', k);
-      if p > 0 then k := KeyLabel(Copy(k, 1, p - 1)) + UpperCase(Copy(k, p + 1, MaxInt))
-      else k := KeyLabel(k);
-      if (best = '') or (Length(k) < Length(best)) then best := k;
-    end;
-  Result := best;
-end;
-
-{ start: index of the pull-down to open, or -1 to begin with the bar only }
-procedure TApp.RunMenu(start: Integer);
+{ startIdx: index of the pull-down to open, or -1 to begin with the bar only }
+procedure TTermApp.RunMenu(startIdx: Integer);
 var
   sel, item, i, x, y, w, mw, wmax, kw: Integer;
   open: Boolean;
@@ -483,7 +390,7 @@ var
 begin
   chosen := cmNone;
   Layout;
-  if start >= 0 then begin sel := start; open := True; end else begin sel := 0; open := False; end;
+  if startIdx >= 0 then begin sel := startIdx; open := True; end else begin sel := 0; open := False; end;
   item := 0;
   repeat
     DrawAll;
@@ -528,7 +435,7 @@ begin
     k := GetKey;
     case k.code of
       kcNone: ;
-      kcEsc: begin if open and (start < 0) then open := False else Break; end;
+      kcEsc: begin if open and (startIdx < 0) then open := False else Break; end;
       kcLeft: begin sel := (sel + High(Menus)) mod Length(Menus); item := 0; end;
       kcRight: begin sel := (sel + 1) mod Length(Menus); item := 0; end;
       kcDown: begin
@@ -564,213 +471,6 @@ begin
   if chosen <> cmNone then Execute(chosen);
 end;
 
-{ ===================================================================== command dispatch }
-
-function MenuIdx(hot: Char): Integer;
-var
-  i: Integer;
-begin
-  for i := 0 to High(Menus) do
-    if Menus[i].hot = hot then Exit(i);
-  Result := 0;
-end;
-
-procedure TApp.Execute(cmd: TCmd);
-var
-  v: Integer;
-  s: string;
-begin
-  lastCmd := cmd;
-  case cmd of
-    { --- cursor --- }
-    cmCursorUp: if optBox then DoBoxMove(1) else MoveUp;
-    cmCursorDown: if optBox then DoBoxMove(3) else MoveDown;
-    cmCursorLeft: if optBox then DoBoxMove(4) else begin if CW.col > 0 then Dec(CW.col); end;
-    cmCursorRight: if optBox then DoBoxMove(2) else begin if CW.col < MAXCOL then Inc(CW.col); end;
-    cmBegLine: CW.col := 0;
-    cmEndLine: CW.col := EndCol(CurText);
-    cmBegFile: DoBegEndFile(False);
-    cmEndFile: DoBegEndFile(True);
-    cmBegScreen: begin CW.line := CW.top; GoLine(CW.line); end;
-    cmEndScreen: begin GoLine(CW.top + CW.h - 2); end;
-    cmGotoBlockBeg: DoGotoBlock(False);
-    cmGotoBlockEnd: DoGotoBlock(True);
-    cmGotoLine: DoGotoLine;
-    cmPageDown: MovePage(1, False);
-    cmPageUp: MovePage(-1, False);
-    cmHalfPgDn: MovePage(1, True);
-    cmHalfPgUp: MovePage(-1, True);
-    cmLineUp: ScrollView(-1, True);
-    cmLineDown: ScrollView(1, True);
-    cmScrollUp: ScrollView(-1, False);
-    cmScrollDown: ScrollView(1, False);
-    cmMakeTopofScreen: PlaceScreen(0);
-    cmMakeCtrofScreen: PlaceScreen(1);
-    cmMakeBotofScreen: PlaceScreen(2);
-    cmScreenLeft: begin Dec(CW.left, scrStep); if CW.left < 0 then CW.left := 0; if CW.col >= CW.left + ScrW then CW.col := CW.left + ScrW - 1; end;
-    cmScreenRight: begin Inc(CW.left, scrStep); if CW.col < CW.left then CW.col := CW.left; end;
-    cmWordLeft: DoWordLeft;
-    cmWordRight: DoWordRight;
-    cmPrevPosition: begin
-      if CW.prevValid then begin
-        v := CW.col;
-        s := '';
-        GoLine(CW.prevLine);
-        CW.col := CW.prevCol;
-        SavePrev;
-        CW.prevCol := v;
-      end else Msg('No previous position');
-    end;
-    { --- editing --- }
-    cmAddLine: begin CD.InsertLine(CW.line + 1, ''); Inc(CW.line); end;
-    cmInsertLine: begin CD.InsertLine(CW.line, ''); Dec(CW.line); end;
-    cmAlign: DoAlign;
-    cmBackspace: DoBackspace;
-    cmDelCh: DoDelCh;
-    cmDelLine: begin
-      KillText(kkLine, CurText);
-      CD.DeleteLine(CW.line);
-      GoLine(CW.line);
-    end;
-    cmDelLtWord: DoDelLtWord;
-    cmDelRtWord: DoDelRtWord;
-    cmDelToEol: begin
-      s := CurText;
-      v := 0;
-      KillText(kkFrag, Copy(s, CurIdx(s, v), MaxInt));
-      if v = 0 then SetCurText(Copy(s, 1, CurIdx(s, v) - 1));
-    end;
-    cmDupLine: begin CD.InsertLine(CW.line + 1, CurText); Inc(CW.line); end;
-    cmGetPrev: DoGetPrev;
-    cmJoinLine: DoJoinLine;
-    cmLiteral: DoLiteral;
-    cmReturn: DoReturn;
-    cmSplitLine: DoSplitLine;
-    cmUnKill: DoUnKill;
-    cmUndoCursorline: DoUndoLine;
-    cmTabRt: DoTab(True);
-    cmTabLt: DoTab(False);
-    cmWrapPara: DoWrapPara;
-    cmCenterLine: DoCenterLine;
-    cmFilterBlock: DoFilterBlock;
-    cmNotModified: begin CD.MarkSaved; CD.Modified := False; Msg('File marked as not modified'); end;
-    cmUndo: DoUndoRedo(False);
-    cmRedo: DoUndoRedo(True);
-    cmCompile: DoCompile;
-    cmGrepFind: DoGrep;
-    cmNextError: DoNextError(1);
-    cmPrevError: DoNextError(-1);
-    cmTag: DoTag;
-    cmCurrentFilename: TypeText(CD.Name);
-    cmInsertDate: TypeText(FormatDateTime('yyyy-mm-dd hh:nn', Now));
-    cmInsertTime: TypeText(FormatDateTime('hh:nn:ss', Now));
-    cmMatch: DoMatch;
-    { --- blocks --- }
-    cmDropAnchor: MarkToggle(bkStream, True);
-    cmMarkCharacter: MarkToggle(bkStream, False);
-    cmMarkLine: MarkToggle(bkLine, False);
-    cmMarkColumn: MarkToggle(bkColumn, True);
-    cmMarkBlockBegin: MarkBegin;
-    cmMarkBlockEnd: MarkEnd;
-    cmUnmarkBlock: ClearBlock;
-    cmCopyBlock: DoCopyMove(False, False);
-    cmCopyOverBlock: DoCopyMove(False, True);
-    cmMoveBlock: DoCopyMove(True, False);
-    cmDeleteBlock: DoDeleteBlock;
-    cmCopy: DoCutCopy(False);
-    cmCut: DoCutCopy(True);
-    cmPaste: DoPaste(False);
-    cmPasteOver: DoPaste(True);
-    cmShiftLeft: DoShift(False);
-    cmShiftRight: DoShift(True);
-    cmStoreScrbuff: DoScratch(0);
-    cmAppendScrbuff: DoScratch(1);
-    cmGetScrbuff: DoScratch(2);
-    cmReadBlock: DoReadBlock;
-    cmWriteBlock: DoWriteBlock;
-    { --- files --- }
-    cmEditFile: DoEditFile;
-    cmChangeFilename: DoChangeName;
-    cmNextFile: DoNextPrevFile(1);
-    cmPrevFile: DoNextPrevFile(-1);
-    cmSaveFile: SaveDoc(CD);
-    cmExit: DoExit(0);
-    cmFile: DoExit(1);
-    cmPQuit: DoExit(2);
-    cmQuit: DoExit(3);
-    cmGExit: DoGlobal(0);
-    cmGFile: DoGlobal(1);
-    cmGPQuit: DoGlobal(2);
-    cmGSave: DoGlobal(3);
-    cmKillFile: DoKillFile;
-    cmShell: DoShell;
-    cmDos: DoDos;
-    cmPrintAll: DoPrint(True);
-    cmPrintBlock: DoPrint(False);
-    cmPrintEject: DoPrintEject;
-    cmSetPrintLeftMargin: if PromptInt('Printer left margin [0..80]: <Esc = Abort>', printLeft, 0, 80, v) then printLeft := v;
-    cmSetPrintPageSize: if PromptInt('Printer page size [0..400]: <Esc = Abort>', printPage, 0, 400, v) then printPage := v;
-    { --- windows --- }
-    cmHorizontalWindow: WinSplit;
-    cmCloseWindow: WinClose;
-    cmOneWindow: WinOne;
-    cmNextWindow: WinNext(1);
-    cmPrevWindow: WinNext(-1);
-    cmGrowWindow: WinResize(True);
-    cmShrinkWindow: WinResize(False);
-    cmZoomWindow: begin if nwins > 1 then zoomed := not zoomed else Msg('There is only one window'); end;
-    { --- macros --- }
-    cmMacroRecord: DoMacroRecord;
-    cmExecuteScrap: DoMacroPlay('');
-    cmMacroRead: DoMacroFile(False);
-    cmMacroWrite: DoMacroFile(True);
-    { --- search --- }
-    cmFind: DoFind(False);
-    cmFindReplace: DoFind(True);
-    cmRepeatFind: DoRepeatFind;
-    { --- options --- }
-    cmToggleInsert: begin optInsert := not optInsert; end;
-    cmToggleIndent: begin optIndent := not optIndent; if optIndent then Msg('AutoIndent ON') else Msg('AutoIndent OFF'); end;
-    cmToggleWordwrap: begin optWrap := not optWrap; if optWrap then Msg('WordWrap ON') else Msg('WordWrap OFF'); end;
-    cmToggleBoxDraw: begin optBox := not optBox; if optBox then Msg('Box drawing ON') else Msg('Box drawing OFF'); end;
-    cmToggleEnterMatching: begin optMatching := not optMatching; if optMatching then Msg('EnterMatching ON') else Msg('EnterMatching OFF'); end;
-    cmToggleSmartTabs: begin optSmart := not optSmart; if optSmart then Msg('Smart tabs ON') else Msg('Smart tabs OFF'); end;
-    cmToggleTabsExpand: begin
-      Info(CD).expand := not Info(CD).expand;
-      if Info(CD).expand then Msg('Tab key inserts blanks') else Msg('Tab key inserts a physical tab');
-    end;
-    cmToggleTabsOut: begin optTabsOut := not optTabsOut; if optTabsOut then Msg('Tabs out ON: blanks become tabs on save') else Msg('Tabs out OFF'); end;
-    cmToggleBakups: begin optBackup := not optBackup; if optBackup then Msg('Backup files ON (.bak)') else Msg('Backup files OFF'); end;
-    cmSetRmargin: if PromptInt('right margin [1..300]: <Esc = abort>', rmargin, 1, 300, v) then begin rmargin := v; optWrap := True; end;
-    cmSetPtabwidth: if PromptInt('Physical tab width [1..16]: <Esc = abort>', ptab, 1, 16, v) then ptab := v;
-    cmSetCtabwidth: if PromptInt('C tab width [1..16]: <Esc = abort>', ctab, 1, 16, v) then ctab := v;
-    { --- other --- }
-    cmColors: DoColors;
-    cmQuickHelp: ShowHelp;
-    cmMainMenu: RunMenu(-1);
-    cmMenuFile: RunMenu(MenuIdx('F'));
-    cmMenuPrint: RunMenu(MenuIdx('P'));
-    cmMenuQuit: RunMenu(MenuIdx('Q'));
-  end;
-end;
-
-procedure TApp.DoGotoBlock(atEnd: Boolean);
-var
-  l1, l2: Int64;
-  c1, c2: Integer;
-begin
-  if not BlockRange(l1, c1, l2, c2) then begin Msg('No block marked'); Exit; end;
-  if bDoc <> CD then ShowDoc(CW, bDoc);
-  SavePrev;
-  if atEnd then begin
-    GoLine(l2);
-    if bKind = bkLine then CW.col := 0 else CW.col := c2;
-  end else begin
-    GoLine(l1);
-    if bKind = bkLine then CW.col := 0 else CW.col := c1;
-  end;
-end;
-
 { ===================================================================== colours }
 
 type
@@ -800,7 +500,7 @@ begin
 end;
 
 { Write the colours into mkedit.cfg, replacing existing color_ lines and keeping everything else. }
-procedure TApp.SaveColors;
+procedure TTermApp.SaveColors;
 var
   fn, key, line: string;
   sl: TStringList;
@@ -837,7 +537,7 @@ begin
 end;
 
 { Colour editor: changes show at once on the real screen behind the box. }
-procedure TApp.DoColors;
+procedure TTermApp.ShowColors;
 var
   saved: array[0..8, 0..1] of Byte;
   sel, i, w, h, x, y: Integer;

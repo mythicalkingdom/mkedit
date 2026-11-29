@@ -4,7 +4,7 @@ program mkedit;
   Free Pascal. Big files are edited through a sliding 64K window. }
 
 uses
-  SysUtils, Classes, BaseUnix, termio, Video, uKeys, uApp;
+  SysUtils, Classes, BaseUnix, termio, Video, uKeys, uApp, uTermApp;
 
 const
   USAGE =
@@ -19,7 +19,7 @@ const
 
 var
   files: TStringList;
-  app: TApp;
+  app: TTermApp;
   i: Integer;
   a: string;
   gotoLine: Int64;
@@ -45,9 +45,11 @@ begin
     Halt(1);
   end;
   failure := '';
-  app := TApp.Create;
+  app := TTermApp.Create;
   InitVideo;
   KeysInit;
+  app.vCols := ScreenWidth;
+  app.vRows := ScreenHeight;
   try
     try
       app.LoadConfig;

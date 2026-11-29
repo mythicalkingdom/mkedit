@@ -228,7 +228,7 @@ begin
   tmp := GetTempFileName('', 'mkedit-run-');
   Msg('Running: ' + cmd);
   Refresh;
-  status := fpSystem('(' + cmd + ') > "' + tmp + '" 2>&1 < /dev/null');
+  status := SysRun('(' + cmd + ') > "' + tmp + '" 2>&1 < /dev/null');
   sl := TStringList.Create;
   try
     try

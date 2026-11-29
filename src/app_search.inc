@@ -88,7 +88,7 @@ begin
     s := CD.Get(ln);
     Inc(steps);
     if (steps and 2047) = 0 then
-      if KeyRead(k) and (k.code = kcEsc) then begin Msg('Search aborted'); Break; end;
+      if AbortRequested then begin Msg('Search aborted'); Break; end;
   end;
   Result := False;
 end;
@@ -108,24 +108,15 @@ var
   c: Char;
   fwd: Boolean;
 begin
-  if not Prompt('Search for: <Esc = Abort>', fFind, pat) then Exit;
+  pat := fFind;
+  repl := fRepl;
+  if replace then o := fOptsR else o := fOptsF;
+  if not FindDialog(replace, pat, repl, o) then Exit;
   if pat = '' then Exit;
-  repl := '';
-  if replace then begin
-    if not Prompt('Change to: <Esc = Abort>', fRepl, repl) then Exit;
-    ttl := 'Options [IWBN] (Ignore, Words, Backward, No Ask) <Esc = Abort>';
-  end else
-    ttl := 'Options [IWB] (Ignore, Words, Backward) <Esc = Abort>';
-  if replace then begin
-    if not Prompt(ttl, fOptsR, o) then Exit;
-    fOptsR := UpperCase(o);
-  end else begin
-    if not Prompt(ttl, fOptsF, o) then Exit;
-    fOptsF := UpperCase(o);
-  end;
+  if replace then fOptsR := o else fOptsF := o;
   fFind := pat;
   fRepl := repl;
-  fOpts := UpperCase(o);
+  fOpts := o;
   GLastReplace := replace;
   origLine := CW.line;
   origCol := CW.col;

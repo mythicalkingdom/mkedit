@@ -14,7 +14,7 @@ unit uDoc;
 
 interface
 
-uses SysUtils, Classes, BaseUnix, Unix, uText;
+uses SysUtils, Classes, uSys, uText;
 
 const
   BUF_TARGET   = 65536;      { nominal size of the in-memory window }
@@ -49,6 +49,7 @@ type
     function ReadRaw(i: Integer): string;  { raw text of chunk i: every line followed by LF }
     procedure Clear;
     function TotalLines: Int64;
+    function TotalBytes: Int64;
   end;
 
   TSrcReader = class
@@ -145,6 +146,10 @@ type
     function LastLineKnown: Boolean;
     function LastLine: Int64;       { only valid if LastLineKnown }
     function WindowBytes: Int64;
+    { where a line is in the file as a fraction 0..1 of its bytes, and how many lines the file has (an
+      estimate until its end has been read): for scrollbars }
+    function ByteFraction(line: Int64): Double;
+    function EstimatedLines: Int64;
     function BufferFirst: Int64;
     function BufferCount: Integer;
     procedure AddAnchor(p: PInt64);
@@ -177,13 +182,12 @@ var
   out of a file we are editing. }
 function RawOpenRead(const path: string): THandle;
 begin
-  Result := THandle(fpOpen(path, O_RDONLY));
+  Result := SysOpenRead(path);
 end;
 
 function RawCreate(const path: string; mode: Integer; rw: Boolean = False): THandle;
 begin
-  if rw then Result := THandle(fpOpen(path, O_RDWR or O_CREAT or O_TRUNC, mode))
-  else Result := THandle(fpOpen(path, O_WRONLY or O_CREAT or O_TRUNC, mode));
+  Result := SysCreate(path, mode, rw);
 end;
 
 function TempPath: string;
@@ -193,10 +197,12 @@ begin
   { parked text can be as large as the file, so prefer a disk-backed directory over /tmp (often tmpfs) }
   d := GetEnvironmentVariable('MKEDIT_TMP');
   if d = '' then d := GetEnvironmentVariable('TMPDIR');
-  if (d = '') and (fpAccess('/var/tmp', W_OK) = 0) then d := '/var/tmp';
-  if d = '' then d := '/tmp';
+  {$IFDEF UNIX}
+  if (d = '') and SysDirWritable('/var/tmp') then d := '/var/tmp';
+{$ENDIF}
+  if d = '' then d := SysTempDirDefault;
   Inc(tmpSeq);
-  Result := IncludeTrailingPathDelimiter(d) + 'mkedit-' + IntToStr(GetProcessID) + '-' +
+  Result := IncludeTrailingPathDelimiter(d) + 'mkedit-' + IntToStr(SysProcessID) + '-' +
             IntToStr(tmpSeq) + '.tmp';
 end;
 
@@ -224,7 +230,7 @@ begin
   path := TempPath;
   f := RawCreate(path, &600, True);
   if f = THandle(-1) then raise Exception.Create('cannot create temp file ' + path);
-  fpChmod(path, &600);
+  
   top := 0;
   cnt := 0;
 end;
@@ -307,6 +313,14 @@ procedure TChunkStack.Clear;
 begin
   cnt := 0;
   top := 0;
+end;
+
+function TChunkStack.TotalBytes: Int64;
+var
+  i: Integer;
+begin
+  Result := 0;
+  for i := 0 to cnt - 1 do Inc(Result, items[i].nbytes);
 end;
 
 function TChunkStack.TotalLines: Int64;
@@ -486,6 +500,33 @@ end;
 function TDoc.WindowBytes: Int64;
 begin
   Result := FBytes;
+end;
+
+function TDoc.ByteFraction(line: Int64): Double;
+var
+  before, total: Double;
+begin
+  before := head.TotalBytes;
+  if FLines.Count > 0 then before := before + (line - FFirst) / FLines.Count * FBytes;
+  total := head.TotalBytes + FBytes + tail.TotalBytes;
+  if src <> nil then total := total + (src.size - src.Pos);
+  if total < 1 then Exit(0);
+  Result := before / total;
+  if Result < 0 then Result := 0;
+  if Result > 1 then Result := 1;
+end;
+
+function TDoc.EstimatedLines: Int64;
+var
+  seen, bytes, total: Double;
+begin
+  if not HasMoreAfter then Exit(FFirst + FLines.Count);
+  seen := head.TotalLines + FLines.Count + tail.TotalLines;
+  bytes := head.TotalBytes + FBytes + tail.TotalBytes;
+  total := bytes;
+  if src <> nil then total := total + (src.size - src.Pos);
+  if bytes < 1 then Exit(FFirst + FLines.Count);
+  Result := Round(seen * total / bytes);
 end;
 
 function TDoc.BufferFirst: Int64;
@@ -994,7 +1035,6 @@ var
   posAfterBuffer: Int64;
   rawbuf: array[0..65535] of Byte;
   n: Integer;
-  st: Stat;
   haveStat, remainder: Boolean;
   oldSrc: TSrcReader;
   newH: THandle;
@@ -1027,16 +1067,16 @@ begin
   target := dest;
   { follow a symbolic link so the link itself survives }
   for i := 1 to 8 do begin
-    raw := fpReadLink(target);
+    raw := SysReadLink(target);
     if raw = '' then Break;
     if raw[1] <> '/' then raw := ExtractFilePath(target) + raw;
     target := raw;
   end;
   eols := EolStr;
-  tmpName := target + '.mkedit-' + IntToStr(GetProcessID) + '.tmp';
+  tmpName := target + '.mkedit-' + IntToStr(SysProcessID) + '.tmp';
   fh := RawCreate(tmpName, &666);
   if fh = THandle(-1) then begin err := 'cannot create ' + tmpName; Exit; end;
-  haveStat := fpStat(target, st) = 0;
+  haveStat := FileExists(target);
   o := TOut.Create(fh);
   try
     remainder := (src <> nil) and (src.Pos < src.size);
@@ -1066,9 +1106,9 @@ begin
   finally
     o.Free;
   end;
-  fpFsync(fh);
+  SysFsync(fh);
   FileClose(fh);
-  if haveStat then fpChmod(tmpName, st.st_mode and &7777);
+  if haveStat then SysCopyMode(target, tmpName);
   if backup and FileExists(target) then begin
     bakName := ChangeFileExt(target, '.bak');
     DeleteFile(bakName);

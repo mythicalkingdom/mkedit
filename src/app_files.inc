@@ -3,8 +3,13 @@
 function ExpandHome(const p: string): string;
 begin
   Result := p;
-  if (Length(p) >= 1) and (p[1] = '~') and ((Length(p) = 1) or (p[2] = '/')) then
+  if (Length(p) >= 1) and (p[1] = '~') and ((Length(p) = 1) or (p[2] = '/') or (p[2] = '\')) then begin
+{$IFDEF WINDOWS}
+    Result := GetEnvironmentVariable('USERPROFILE') + Copy(p, 2, MaxInt);
+{$ELSE}
     Result := GetEnvironmentVariable('HOME') + Copy(p, 2, MaxInt);
+{$ENDIF}
+  end;
 end;
 
 procedure TApp.OpenFile(const path: string);
@@ -42,18 +47,33 @@ begin
   if d.NewFile then Msg('New file');
 end;
 
-{ spec: one or more names separated by blanks; names with wildcards bring up a pick list }
+{ spec: one or more names separated by blanks (a name with blanks goes in double quotes); names with
+  wildcards bring up a pick list; "name 125" starts at line 125 }
 procedure TApp.OpenFiles(const spec: string);
 var
   parts: TStringList;
-  i: Integer;
-  sel: string;
+  i, q, j: Integer;
+  sel, t: string;
 begin
   parts := TStringList.Create;
   try
-    parts.Delimiter := ' ';
-    parts.StrictDelimiter := True;
-    parts.DelimitedText := Trim(spec);
+    t := Trim(spec);
+    q := 1;
+    while q <= Length(t) do begin
+      while (q <= Length(t)) and (t[q] = ' ') do Inc(q);
+      if q > Length(t) then Break;
+      if t[q] = '"' then begin
+        j := q + 1;
+        while (j <= Length(t)) and (t[j] <> '"') do Inc(j);
+        parts.Add(Copy(t, q + 1, j - q - 1));
+        q := j + 1;
+      end else begin
+        j := q;
+        while (j <= Length(t)) and (t[j] <> ' ') do Inc(j);
+        parts.Add(Copy(t, q, j - q));
+        q := j;
+      end;
+    end;
     for i := 0 to parts.Count - 1 do begin
       if parts[i] = '' then Continue;
       if (i > 0) and (StrToIntDef(parts[i], -1) > 0) and (Pos('*', parts[i - 1]) = 0) then begin
@@ -77,7 +97,7 @@ begin
   Result := False;
   if d = CD then TrimEdited(-1);
   if Info(d).scratch then begin
-    if not Prompt('Save log as: <Esc = abort>', '', fn) then Exit;
+    if not PromptFile('Save log as: <Esc = abort>', '', True, fn) then Exit;
     fn := Trim(fn);
     if fn = '' then Exit;
     d.Name := ExpandFileName(ExpandHome(fn));
@@ -85,7 +105,7 @@ begin
     d.NewFile := True;
   end;
   if d.Name = '' then begin
-    if not Prompt('Save as: <Esc = abort>', '', fn) then Exit;
+    if not PromptFile('Save as: <Esc = abort>', '', True, fn) then Exit;
     fn := Trim(fn);
     if fn = '' then Exit;
     d.Name := ExpandFileName(ExpandHome(fn));
@@ -102,9 +122,9 @@ procedure TApp.AskForFile(ph: TDoc);
 var
   sel: string;
 begin
-  if Prompt(FileEditPrompt, '', sel) then OpenFiles(sel);
+  if ChooseFiles(sel) then OpenFiles(sel);
   if (docs.Count > 1) and (DocIndex(ph) >= 0) then CloseDoc(ph)
-  else if docs.Count <= 1 then running := False;
+  else if (docs.Count <= 1) and (not KeepEmptyWindow) then running := False;
   msgText := '';
 end;
 
@@ -163,7 +183,7 @@ procedure TApp.DoEditFile;
 var
   s: string;
 begin
-  if not Prompt(FileEditPrompt, '', s) then Exit;
+  if not ChooseFiles(s) then Exit;
   OpenFiles(s);
 end;
 
@@ -171,7 +191,7 @@ procedure TApp.DoChangeName;
 var
   s: string;
 begin
-  if not Prompt('New file name: <Esc = abort>', CD.Name, s) then Exit;
+  if not PromptFile('New file name: <Esc = abort>', CD.Name, True, s) then Exit;
   s := Trim(s);
   if s = '' then Exit;
   s := ExpandFileName(ExpandHome(s));
@@ -268,19 +288,8 @@ begin
 end;
 
 procedure TApp.DoShell;
-var
-  sh: string;
 begin
-  KeysDone;
-  DoneVideo;
-  WriteLn('Type "exit" to return to mkedit.');
-  sh := GetEnvironmentVariable('SHELL');
-  if sh = '' then sh := '/bin/sh';
-  fpSystem(sh);
-  InitVideo;
-  KeysInit;
-  ClearScreen;
-  UpdateScreen(True);
+  RunShell;
 end;
 
 procedure TApp.DoDos;
@@ -289,15 +298,7 @@ var
 begin
   if not Prompt('Execute what: <Esc = Abort>', '', cmd) then Exit;
   if Trim(cmd) = '' then Exit;
-  KeysDone;
-  DoneVideo;
-  fpSystem(cmd);
-  Write(LineEnding + 'Press Enter to return to mkedit...');
-  ReadLn;
-  InitVideo;
-  KeysInit;
-  ClearScreen;
-  UpdateScreen(True);
+  RunCommandUI(cmd);
 end;
 
 procedure RunPrint(const fileName: string; var res: string);
@@ -307,7 +308,7 @@ var
 begin
   cmd := GetEnvironmentVariable('MKEDIT_PRINT');
   if cmd = '' then cmd := 'lp';
-  rc := fpSystem(cmd + ' "' + fileName + '" >/dev/null 2>&1');
+  rc := SysRun(cmd + ' "' + fileName + '" >/dev/null 2>&1');
   if rc = 0 then res := 'Sent to printer' else res := 'Print command failed: ' + cmd;
   DeleteFile(fileName);
 end;
@@ -452,7 +453,7 @@ begin
   nwins := 1;
   cur := 0;
   zoomed := False;
-  keep.h := ScrH;
+  keep.h := vRows;
   Relayout;
 end;
 
@@ -590,9 +591,9 @@ var
 begin
   if write then begin
     if macros.Count = 0 then begin Msg('No macros to save'); Exit; end;
-    if not Prompt('Macro file to write: <Esc = abort>', '', fn) then Exit;
+    if not PromptFile('Macro file to write: <Esc = abort>', '', True, fn) then Exit;
   end else
-    if not Prompt('Macro file to read: <Esc = abort>', '', fn) then Exit;
+    if not PromptFile('Macro file to read: <Esc = abort>', '', False, fn) then Exit;
   fn := Trim(fn);
   if fn = '' then Exit;
   sl := TStringList.Create;

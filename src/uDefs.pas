@@ -23,7 +23,7 @@ type
     { blocks and buffers }
     cmAppendScrbuff, cmCopy, cmCopyBlock, cmCopyOverBlock, cmCut, cmDeleteBlock, cmDropAnchor,
     cmGetScrbuff, cmMarkBlockBegin, cmMarkBlockEnd, cmMarkCharacter, cmMarkColumn, cmMarkLine,
-    cmMoveBlock, cmPaste, cmPasteOver, cmShiftLeft, cmShiftRight, cmStoreScrbuff, cmUnmarkBlock,
+    cmMoveBlock, cmPaste, cmPasteOver, cmShiftLeft, cmShiftRight, cmStoreScrbuff, cmUnmarkBlock, cmSelectAll,
     { files }
     cmChangeFilename, cmEditFile, cmExit, cmFile, cmGExit, cmGFile, cmGPQuit, cmGSave, cmKillFile,
     cmNextFile, cmPQuit, cmPrevFile, cmQuit, cmReadBlock, cmSaveFile, cmWriteBlock,
@@ -62,7 +62,7 @@ const
     'DupLine', 'GetPrev', 'InsertLine', 'JoinLine', 'Literal', 'Return', 'SplitLine', 'UnKill', 'Undo', 'Redo',
     'AppendScrbuff', 'Copy', 'CopyBlock', 'CopyOverBlock', 'Cut', 'DeleteBlock', 'DropAnchor',
     'GetScrbuff', 'MarkBlockBegin', 'MarkBlockEnd', 'MarkCharacter', 'MarkColumn', 'MarkLine',
-    'MoveBlock', 'Paste', 'PasteOver', 'ShiftLeft', 'ShiftRight', 'StoreScrbuff', 'UnmarkBlock',
+    'MoveBlock', 'Paste', 'PasteOver', 'ShiftLeft', 'ShiftRight', 'StoreScrbuff', 'UnmarkBlock', 'SelectAll',
     'ChangeFilename', 'EditFile', 'Exit', 'File', 'GExit', 'GFile', 'GPQuit', 'GSave', 'KillFile',
     'NextFile', 'PQuit', 'PrevFile', 'Quit', 'ReadBlock', 'SaveFile', 'WriteBlock',
     'CloseWindow', 'GrowWindow', 'HorizontalWindow', 'NextWindow', 'OneWindow', 'PrevWindow',
@@ -382,6 +382,7 @@ initialization
   AddItem('S', 'Store scratch buffer', cmStoreScrbuff);
   AddItem('G', 'Get scratch buffer', cmGetScrbuff);
   AddItem('F', 'Filter through command', cmFilterBlock);
+  AddItem('X', 'Select all', cmSelectAll);
   AddMenu('Edit', 'E');
   AddItem('A', 'Add line', cmAddLine);
   AddItem('I', 'Insert line', cmInsertLine);

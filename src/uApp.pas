@@ -6,24 +6,16 @@ unit uApp;
 interface
 
 uses
-  SysUtils, Classes, BaseUnix, termio, Video, uCP437, uKeys, uScreen, uText, uDoc, uDefs;
+  SysUtils, Classes, uCP437, uKeyDefs, uText, uSys, uDoc, uDefs;
 
 const
   FileEditPrompt = 'File(s) to edit (a wildcard like *.c gives a pick list): <Esc = abort>';
   VERSION = '0.1.0';
   MAXWIN = 8;
 
-var
-  { colours: fg 0..15, bg 0..7; "color_NAME = fg,bg" in the config file changes them }
-  cTextFg: Byte = 7;   cTextBg: Byte = 1;
-  cBlockFg: Byte = 0;  cBlockBg: Byte = 7;
-  cStatFg: Byte = 0;   cStatBg: Byte = 3;
-  cStatOffFg: Byte = 0; cStatOffBg: Byte = 7;
-  cMenuFg: Byte = 0;   cMenuBg: Byte = 7;
-  cMenuSelFg: Byte = 15; cMenuSelBg: Byte = 0;
-  cHotFg: Byte = 4;
-  cBoxFg: Byte = 15;   cBoxBg: Byte = 3;
-  cMsgFg: Byte = 15;   cMsgBg: Byte = 2;
+function ConfigDir: string;
+{ Set (or add) "key = value" in the config file, keeping everything else in it. }
+procedure UpdateConfigLine(const key, value: string);
 
 type
   EHangup = class(Exception);
@@ -71,6 +63,7 @@ type
     boxMask: Integer;      { connections the cell held before we drew on it }
     boxLine: Int64;
     boxCol: Integer;
+    scrolled: Boolean;     { a front end scrolled the view away from the cursor (mouse wheel, scroll bar) }
   end;
 
   TMacro = class
@@ -78,7 +71,7 @@ type
   end;
 
   TApp = class
-  private
+  public
     wins: array[0..MAXWIN - 1] of TWin;
     nwins, cur: Integer;
     zoomed: Boolean;
@@ -126,13 +119,18 @@ type
     pasting: Boolean;
     lastCmd: TCmd;
     resized: Boolean;
+    vCols, vRows: Integer;     { the size of the editing area in character cells, set by the front end }
+    optShiftSelect: Boolean;   { shift + movement keys select text; typing replaces the selection }
+    selByKey: Boolean;         { the marked block is a selection of that kind (also made by the mouse) }
+    inShiftMove: Boolean;
+    mAnchorL: Int64;
+    mAnchorC: Integer;
     { --- core --- }
     function CW: TWin;
     function CD: TDoc;
     function Info(d: TDoc): TDocInfo;
     procedure Msg(const s: string);
     function GetKey: TKey;
-    procedure CheckResize;
     procedure Relayout;
     procedure HandleKey(const k: TKey);
     procedure Execute(cmd: TCmd);
@@ -152,22 +150,12 @@ type
     procedure TrimEdited(newLine: Int64);
     procedure AskForFile(ph: TDoc);
     procedure SavePrev;
-    { --- drawing --- }
-    procedure DrawAll;
-    procedure DrawWin(i: Integer);
-    procedure DrawTextLine(w: TWin; y: Integer; ln: Int64);
+    { --- shared state queries used by every front end --- }
     function StatusText(w: TWin): string;
     function BlockCols(d: TDoc; ln: Int64; out c1, c2: Integer): Boolean;
     function BlockRange(out l1: Int64; out c1: Integer; out l2: Int64; out c2: Integer): Boolean;
-    procedure DrawMessage;
-    procedure Refresh;
     { --- UI --- }
-    function Prompt(const title, initial: string; out res: string): Boolean;
     function PromptInt(const title: string; def, lo, hi: Integer; out v: Integer): Boolean;
-    function AskKey(const text, valid: string): Char;
-    function PickFile(const spec: string; out res: string): Boolean;
-    procedure ShowHelp;
-    procedure RunMenu(start: Integer);
     { --- line helpers --- }
     function CurText: string;
     procedure SetCurText(const s: string);
@@ -216,8 +204,6 @@ type
     procedure MovePage(dir: Integer; half: Boolean);
     procedure ScrollView(dir: Integer; moveCursor: Boolean);
     procedure PlaceScreen(mode: Integer);
-    procedure DoColors;
-    procedure SaveColors;
     procedure DoGotoLine;
     procedure DoGotoBlock(atEnd: Boolean);
     procedure DoBegEndFile(atEnd: Boolean);
@@ -273,11 +259,43 @@ type
     procedure DoFind(replace: Boolean);
     procedure DoRepeatFind;
     function FindText(const pat, opts: string; fromCursor: Boolean; out ln: Int64; out idx: Integer): Boolean;
-  public
+    { --- what a front end has to provide --- }
+    function Prompt(const title, initial: string; out res: string): Boolean; virtual; abstract;
+    function AskKey(const text, valid: string): Char; virtual; abstract;
+    function PickFile(const spec: string; out res: string): Boolean; virtual; abstract;
+    procedure ShowHelp; virtual; abstract;
+    procedure RunMenu(start: Integer); virtual; abstract;
+    procedure ShowColors; virtual; abstract;
+    procedure Refresh; virtual; abstract;
+    function WaitKey: TKey; virtual; abstract;
+    function AbortRequested: Boolean; virtual;
+    procedure RunShell; virtual; abstract;
+    procedure RunCommandUI(const cmd: string); virtual; abstract;
+    function PromptFile(const title, initial: string; forSave: Boolean; out res: string): Boolean; virtual;
+    function ChooseFiles(out spec: string): Boolean; virtual;
+    function FindDialog(replace: Boolean; var pat, repl, opts: string): Boolean; virtual;
+    function ConfigLine(const k, v: string): Boolean; virtual;
+    procedure ClipboardSet(const s: string); virtual;
+    function ClipboardGet(out s: string): Boolean; virtual;
+    function KeepEmptyWindow: Boolean; virtual;
+    function DeleteSelection: Boolean;
+    procedure DoSelectAll;
+    function ScrapText(sc: TScrap): string;
+    procedure PasteText(const t: string);
+    procedure ApplyKeyLine(const kn, v: string);
+    procedure ApplyBindings(const text: string);
+    procedure ReloadBindings;
+    procedure MousePress(wi: Integer; ln: Int64; col: Integer; extend: Boolean);
+    procedure MouseDrag(ln: Int64; col: Integer; columnMode: Boolean);
+    procedure MouseWord(ln: Int64; col: Integer);
+    procedure MouseLine(ln: Int64);
+    procedure ProcessKey(const k: TKey);
+    procedure RunCommand(cmd: TCmd);
+    procedure AfterCommand;
+    function HasInjected: Boolean;
     constructor Create;
     destructor Destroy; override;
     procedure Start(files: TStringList; gotoLine: Int64);
-    procedure Run;
     procedure EmergencySave;
     procedure LoadConfig;
     procedure BuildCfgMacros;
@@ -285,7 +303,7 @@ type
 
 implementation
 
-uses Math, DateUtils, Unix, StrUtils;
+uses Math, DateUtils, StrUtils;
 
 { ===================================================================== small classes }
 
@@ -432,7 +450,7 @@ var
   n: Integer;
 begin
   Result := False;
-  h := THandle(fpOpen(path, O_RDONLY));
+  h := SysOpenRead(path);
   if h = THandle(-1) then Exit;
   n := FileRead(h, buf, SizeOf(buf));
   FileClose(h);
@@ -597,7 +615,7 @@ begin
   if w.col < 0 then w.col := 0;
   if w.col > MAXCOL then w.col := MAXCOL;
   if w.col < w.left then w.left := w.col
-  else if w.col >= w.left + ScrW then w.left := w.col - ScrW + 1;
+  else if w.col >= w.left + vCols then w.left := w.col - vCols + 1;
   if w.left < 0 then w.left := 0;
 end;
 
@@ -606,7 +624,7 @@ var
   i, y, total, vis: Integer;
 begin
   if (nwins = 0) then Exit;
-  total := ScrH;
+  total := vRows;
   if zoomed or (nwins = 1) then begin
     for i := 0 to nwins - 1 do begin wins[i].y := 0; end;
     wins[cur].y := 0;
@@ -687,76 +705,6 @@ begin
   Result := True;
 end;
 
-procedure TApp.DrawTextLine(w: TWin; y: Integer; ln: Int64);
-var
-  s: string;
-  i, col, n, k, tw, c1, c2, x, m: Integer;
-  cp: Cardinal;
-  b: Byte;
-  hasBlk, blkHere, isLast: Boolean;
-  fg, bg: Byte;
-  width: Integer;
-begin
-  width := ScrW;
-  ScrFill(0, y, width, 32, cTextFg, cTextBg);
-  isLast := w.doc.LastLineKnown and (ln > w.doc.LastLine);
-  if optEof and w.doc.LastLineKnown and (ln = w.doc.LastLine + 1) then
-    ScrPutsN(0, y, '<*** End of File ***>', width, 15, cTextBg);
-  if isLast or (not w.doc.InBuf(ln)) then Exit;
-  s := w.doc.Get(ln);
-  tw := ptab;
-  hasBlk := BlockCols(w.doc, ln, c1, c2);
-  col := 0;
-  i := 1;
-  while (i <= Length(s)) and (col < w.left + width) do begin
-    if s[i] = #9 then begin
-      n := tw - (col mod tw);
-      b := 32;
-      k := 1;
-    end else begin
-      n := 1;
-      if Byte(s[i]) < $80 then begin b := Byte(s[i]); k := 1; end
-      else begin
-        k := Utf8Decode(@s[i], Length(s) - i + 1, cp);
-        if k = 0 then begin b := Byte(s[i]); k := 1; end
-        else begin
-          m := UniToCp437(cp);
-          if m < 0 then b := 63 else b := m;
-        end;
-      end;
-    end;
-    while n > 0 do begin
-      if col >= w.left then begin
-        x := col - w.left;
-        blkHere := hasBlk and (col >= c1) and (col < c2);
-        if blkHere then begin fg := cBlockFg; bg := cBlockBg; end else begin fg := cTextFg; bg := cTextBg; end;
-        ScrPut(x, y, b, fg, bg);
-      end;
-      Inc(col);
-      Dec(n);
-    end;
-    Inc(i, k);
-  end;
-  { the string just found }
-  if (hlLen > 0) and (ln = hlLine) and (w = wins[cur]) then
-    for x := hlCol to hlCol + hlLen - 1 do
-      if (x >= w.left) and (x - w.left < width) then ScrAttr(x - w.left, y, 1, 0, 6);
-  { block highlight beyond the end of the text }
-  if hasBlk then begin
-    if col < w.left then col := w.left;
-    if c2 = MaxInt then begin
-      { whole-line and continuing blocks: highlight one cell past the text for stream blocks }
-      if bKind = bkLine then begin
-        for x := col - w.left to width - 1 do ScrAttr(x, y, 1, cBlockFg, cBlockBg);
-      end else if col - w.left < width then
-        ScrAttr(col - w.left, y, 1, cBlockFg, cBlockBg);
-    end else begin
-      for x := Max(col, c1) to c2 - 1 do
-        if (x >= w.left) and (x - w.left < width) then ScrAttr(x - w.left, y, 1, cBlockFg, cBlockBg);
-    end;
-  end;
-end;
-
 function TApp.StatusText(w: TWin): string;
 var
   fl, nm, mem: string;
@@ -780,71 +728,6 @@ begin
             Format('%5s', [mem]) + '   ' + nm;
 end;
 
-procedure TApp.DrawWin(i: Integer);
-var
-  w: TWin;
-  r, rows: Integer;
-  fg, bg: Byte;
-  st: string;
-begin
-  w := wins[i];
-  if zoomed and (i <> cur) then Exit;
-  if (nwins > 1) and (not zoomed) and (w.y >= ScrH) then Exit;
-  rows := w.h - 1;
-  SyncWin(w);
-  if i = cur then begin fg := cStatFg; bg := cStatBg; end else begin fg := cStatOffFg; bg := cStatOffBg; end;
-  ScrFill(0, w.y, ScrW, 32, fg, bg);
-  st := StatusText(w);
-  ScrPutsN(0, w.y, st, ScrW, fg, bg);
-  for r := 0 to rows - 1 do DrawTextLine(w, w.y + 1 + r, w.top + r);
-end;
-
-procedure TApp.DrawMessage;
-var
-  s: string;
-begin
-  if msgText = '' then Exit;
-  s := ' ' + msgText + ' ';
-  ScrFill(0, ScrH - 1, ScrW, 32, cMsgFg, cMsgBg);
-  ScrPutsN(0, ScrH - 1, s, ScrW, cMsgFg, cMsgBg);
-end;
-
-procedure TApp.DrawAll;
-var
-  i: Integer;
-begin
-  ScrClear(cTextFg, cTextBg);
-  for i := 0 to nwins - 1 do
-    if i <> cur then DrawWin(i);
-  DrawWin(cur);     { last: leaves the cursor's document positioned for editing }
-  DrawMessage;
-end;
-
-procedure TApp.Refresh;
-begin
-  Relayout;
-  Adjust(CW);
-  DrawAll;
-  ScrCursor(CW.col - CW.left, CW.y + 1 + (CW.line - CW.top), not optInsert);
-  ScrFlush;
-end;
-
-procedure TApp.CheckResize;
-var
-  ws: TWinSize;
-  m: TVideoMode;
-begin
-  if fpIoctl(1, TIOCGWINSZ, @ws) = 0 then
-    if (ws.ws_col > 0) and ((ws.ws_col <> ScreenWidth) or (ws.ws_row <> ScreenHeight)) then begin
-      GetVideoMode(m);
-      m.Col := ws.ws_col;
-      m.Row := ws.ws_row;
-      SetVideoMode(m);
-      UpdateScreen(True);
-      resized := True;
-    end;
-end;
-
 { ===================================================================== input }
 
 function TApp.GetKey: TKey;
@@ -858,18 +741,8 @@ begin
     Result := k;
     Exit;
   end;
-  repeat
-    if KeyRead(k) then Break;
-    if Hangup then raise EHangup.Create('terminal hangup');
-    CheckResize;
-    if resized then begin
-      resized := False;
-      k.code := kcNone; k.mods := []; k.ch := ''; k.n := 0;
-      Result := k;
-      Exit;
-    end;
-    KeyWait(100);
-  until False;
+  k := WaitKey;                { blocks in the terminal; kcNone means "redraw" (a resize) }
+  if k.code = kcNone then begin Result := k; Exit; end;
   if recording and (k.code <> kcNone) and (k.code <> kcPasteBegin) and (k.code <> kcPasteEnd) then begin
     SetLength(recBuf, Length(recBuf) + 1);
     recBuf[High(recBuf)] := k;
@@ -891,6 +764,7 @@ var
   i, p: Integer;
   cmd: TCmd;
   isPrefix: Boolean;
+  k2: TKey;
 begin
   if k.code = kcNone then Exit;
   if k.code = kcPasteBegin then begin pasting := True; Exit; end;
@@ -903,6 +777,36 @@ begin
     CD.SetStep(CW.line, CW.col, CW.line)
   else
     CD.SetStep(CW.line, CW.col, -1);
+  { selections: shift + movement extends one, typing replaces it, other movement drops it }
+  if optShiftSelect and (pending = '') then begin
+    if (mShift in k.mods) and (k.code in [kcUp, kcDown, kcLeft, kcRight, kcHome, kcEnd, kcPgUp, kcPgDn]) then begin
+      if not (selByKey and (bKind <> bkNone) and (bDoc = CD)) then begin
+        ClearBlock; SetBlockDoc(CD);
+        bKind := bkStream; bIncl := False; bFollow := True; bHalf := 0;
+        bSL := CW.line; bSC := CW.col; bEL := CW.line; bEC := CW.col;
+        selByKey := True;
+      end;
+      k2 := k;
+      k2.mods := k.mods - [mShift];
+      inShiftMove := True;
+      try
+        HandleKey(k2);
+      finally
+        inShiftMove := False;
+      end;
+      Exit;
+    end;
+    if selByKey and (bKind <> bkNone) and (not inShiftMove) then begin
+      if (k.code in [kcBack, kcDel]) and (k.mods = []) then begin
+        if DeleteSelection then Exit;
+      end else if ((k.code = kcChar) and ((k.mods - [mShift]) = [])) or
+                  ((k.code in [kcEnter, kcTab]) and (k.mods = [])) then
+        DeleteSelection
+      else if k.code in [kcUp, kcDown, kcLeft, kcRight, kcHome, kcEnd, kcPgUp, kcPgDn] then begin
+        ClearBlock; selByKey := False;
+      end;
+    end;
+  end;
   if pending <> '' then begin
     seq := pending + ' ' + NormSecond(k);
     pending := '';
@@ -914,9 +818,11 @@ begin
   end;
   cmdKeys := 1;
   nm := KeyName(k);
+  { a key that starts a two-key binding ("C-k b") is a prefix }
   isPrefix := False;
-  for p := 0 to High(Prefixes) do
-    if nm = Prefixes[p] then isPrefix := True;
+  if nm <> '' then
+    for p := 0 to bindMap.Count - 1 do
+      if Copy(bindMap[p], 1, Length(nm) + 1) = nm + ' ' then begin isPrefix := True; Break; end;
   if isPrefix then begin
     pending := nm;
     Msg(KeyLabel(nm) + '-');
@@ -946,22 +852,89 @@ begin
   end;
 end;
 
-procedure TApp.Run;
-var
-  k: TKey;
+{ One key, and the housekeeping that follows every command. Front ends call this for each key. }
+procedure TApp.AfterCommand;
 begin
-  while running do begin
-    if nwins = 0 then Break;
-    if injPos >= Length(inject) then Refresh else Adjust(CW);
-    k := GetKey;
-    HandleKey(k);
-    if running and (nwins > 0) then begin
-      TrimEdited(CW.line);
-      CD.EndStep(CW.line, CW.col);
-      TrackBlock;
-      CW.doc.Seek(CW.line);
-    end;
+  if running and (nwins > 0) then begin
+    TrimEdited(CW.line);
+    CD.EndStep(CW.line, CW.col);
+    TrackBlock;
+    if bKind = bkNone then selByKey := False;
+    CW.doc.Seek(CW.line);
   end;
+end;
+
+procedure TApp.ProcessKey(const k: TKey);
+begin
+  HandleKey(k);
+  AfterCommand;
+end;
+
+{ A command chosen from a menu: the same bookkeeping as for a key. }
+procedure TApp.RunCommand(cmd: TCmd);
+begin
+  msgText := '';
+  hlLen := 0;
+  Inc(UndoSerial);
+  CD.SetStep(CW.line, CW.col, -1);
+  Execute(cmd);
+  AfterCommand;
+end;
+
+function TApp.HasInjected: Boolean;
+begin
+  Result := injPos < Length(inject);
+end;
+
+{ ---- defaults for the optional parts of the front end interface }
+
+function TApp.AbortRequested: Boolean;
+begin
+  Result := False;
+end;
+
+function TApp.PromptFile(const title, initial: string; forSave: Boolean; out res: string): Boolean;
+begin
+  Result := Prompt(title, initial, res);
+end;
+
+function TApp.ChooseFiles(out spec: string): Boolean;
+begin
+  Result := Prompt(FileEditPrompt, '', spec);
+end;
+
+function TApp.ConfigLine(const k, v: string): Boolean;
+begin
+  Result := False;
+end;
+
+procedure TApp.ClipboardSet(const s: string);
+begin
+end;
+
+function TApp.ClipboardGet(out s: string): Boolean;
+begin
+  s := '';
+  Result := False;
+end;
+
+{ Search / replace questions: the prompts of QEdit. A GUI replaces this by a dialog. }
+function TApp.FindDialog(replace: Boolean; var pat, repl, opts: string): Boolean;
+var
+  ttl, o, p, r: string;
+begin
+  Result := False;
+  if not Prompt('Search for: <Esc = Abort>', pat, p) then Exit;
+  if p = '' then Exit;
+  r := repl;
+  if replace then begin
+    if not Prompt('Change to: <Esc = Abort>', repl, r) then Exit;
+    ttl := 'Options [IWBN] (Ignore, Words, Backward, No Ask) <Esc = Abort>';
+  end else
+    ttl := 'Options [IWB] (Ignore, Words, Backward) <Esc = Abort>';
+  if not Prompt(ttl, opts, o) then Exit;
+  pat := p; repl := r; opts := UpperCase(o);
+  Result := True;
 end;
 
 { ===================================================================== start / finish }
@@ -977,7 +950,7 @@ begin
   wins[0] := w;
   nwins := 1;
   cur := 0;
-  w.h := ScrH;
+  w.h := vRows;
   w.y := 0;
   for i := 0 to files.Count - 1 do begin
     if (i > 0) and (StrToIntDef(files[i], -1) > 0) and (docs.Count > 0) then GoLine(StrToInt(files[i]) - 1)
@@ -988,8 +961,8 @@ begin
     ph := NewDoc('');
     docs.Add(ph);
     ShowDoc(w, ph);
-    if Prompt(FileEditPrompt, '', sel) then OpenFiles(sel);
-    if docs.Count > 1 then CloseDoc(ph) else running := False;
+    if ChooseFiles(sel) then OpenFiles(sel);
+    if docs.Count > 1 then CloseDoc(ph) else if not KeepEmptyWindow then running := False;
     msgText := '';
   end;
   if (not running) or (docs.Count = 0) then Exit;
@@ -1102,9 +1075,13 @@ end;
 
 function ConfigDir: string;
 begin
+{$IFDEF WINDOWS}
+  Result := IncludeTrailingPathDelimiter(GetEnvironmentVariable('APPDATA')) + 'mkedit' + PathDelim;
+{$ELSE}
   Result := GetEnvironmentVariable('XDG_CONFIG_HOME');
   if Result = '' then Result := GetEnvironmentVariable('HOME') + '/.config';
   Result := IncludeTrailingPathDelimiter(Result) + 'mkedit/';
+{$ENDIF}
 end;
 
 function BoolVal(const v: string): Boolean;
@@ -1164,43 +1141,13 @@ begin
         defExts.StrictDelimiter := True;
         defExts.DelimitedText := v;
       end
-      else if Copy(k, 1, 6) = 'color_' then begin
-        j := Pos(',', v);
-        if j > 0 then begin
-          n := StrToIntDef(Trim(Copy(v, 1, j - 1)), -1);
-          m2 := StrToIntDef(Trim(Copy(v, j + 1, MaxInt)), -1);
-          if (n >= 0) and (n <= 15) and (m2 >= 0) and (m2 <= 7) then begin
-            kn := Copy(k, 7, MaxInt);
-            if kn = 'text' then begin cTextFg := n; cTextBg := m2; end
-            else if kn = 'block' then begin cBlockFg := n; cBlockBg := m2; end
-            else if kn = 'status' then begin cStatFg := n; cStatBg := m2; end
-            else if kn = 'statusoff' then begin cStatOffFg := n; cStatOffBg := m2; end
-            else if kn = 'menu' then begin cMenuFg := n; cMenuBg := m2; end
-            else if kn = 'menuselect' then begin cMenuSelFg := n; cMenuSelBg := m2; end
-            else if kn = 'box' then begin cBoxFg := n; cBoxBg := m2; end
-            else if kn = 'message' then begin cMsgFg := n; cMsgBg := m2; end
-            else if kn = 'menuhot' then cHotFg := n;
-          end;
-        end;
-      end
+      else if (Copy(k, 1, 6) = 'color_') or (Copy(k, 1, 4) = 'gui.') then ConfigLine(k, v)
       else if (k = 'rmargin') and (n >= 1) and (n <= 300) then rmargin := n
       else if (k = 'tabwidth') and (n >= 1) and (n <= 16) then ptab := n
       else if (k = 'ctabwidth') and (n >= 1) and (n <= 16) then ctab := n
       else if (k = 'screenstep') and (n >= 1) and (n <= 100) then scrStep := n
-      else if Copy(k, 1, 4) = 'key ' then begin
-        { key C-k a = DropAnchor   (several keys separated by single spaces form a sequence) }
-        kn := Trim(Copy(line, 5, p - 5));
-        cmd := CmdByName(v);
-        j := bindMap.IndexOf(kn);
-        if SameText(Copy(v, 1, 10), 'MacroBegin') then begin
-          cfgMacros.Add(kn + #9 + Copy(v, 11, MaxInt));
-        end else if SameText(v, 'none') then begin
-          if j >= 0 then bindMap.Delete(j);
-        end else if cmd <> cmNone then begin
-          if j >= 0 then bindMap.Delete(j);
-          bindMap.AddObject(kn, TObject(PtrInt(Ord(cmd))));
-        end;
-      end;
+      else if Copy(k, 1, 4) = 'key ' then
+        ApplyKeyLine(Trim(Copy(line, 5, p - 5)), v);
     end;
   finally
     sl.Free;
@@ -1213,6 +1160,7 @@ end;
 {$I app_files.inc}
 {$I app_search.inc}
 {$I app_tools.inc}
-{$I app_ui.inc}
+{$I app_select.inc}
+{$I app_exec.inc}
 
 end.

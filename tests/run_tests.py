@@ -1547,6 +1547,28 @@ def sample_config_fully_uncommented_gives_joe_keys(env):
     s.send(alt("w"), 0.3)
     assert s.row(1).startswith("zzline1"), s.row(1)
 
+# ------------------------------------------------------------------ added for the GUI split of the core
+@test
+def select_all_then_delete_block(env):
+    s, t = edit(env, "a\nb\nc\n", ESC, "b", "x", alt("g"))
+    eq(t, "\n")
+
+@test
+def file_names_with_blanks_in_quotes(env):
+    env.write("a.txt", "A\n")
+    env.write("my file.txt", "M\n")
+    s = env.start("a.txt")
+    s.send(alt("e"), 0.3)
+    s.send('"my file.txt"\r', 0.5)
+    assert s.stat()[4].endswith("my file.txt"), s.stat()
+    assert "M" in s.row(1)
+
+@test
+def terminal_does_not_select_with_shift_arrows(env):
+    # shift selection is a GUI feature: the terminal keeps QEdit's behaviour
+    s, t = edit(env, "abc\n", "\x1b[1;2C", "X")
+    eq(t, "Xabc\n")
+
 
 def main():
     verbose = "-v" in sys.argv

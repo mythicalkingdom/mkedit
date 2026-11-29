@@ -381,6 +381,7 @@ begin
   if fromBlock then src := bDoc else src := CD;
   scrap.CopyFrom(sc);
   sc.Free;
+  ClipboardSet(ScrapText(scrap));
   if cut then begin
     if src <> CD then begin Msg('The block is in another file'); Exit; end;
     if (kind = bkStream) and (CW.line = l2) and (CW.col >= c2) then begin
@@ -396,7 +397,7 @@ begin
     Msg('Cut to scrap buffer');
   end else
     begin
-      if fromBlock then ClearBlock;
+      if fromBlock and (not selByKey) then ClearBlock;
       Msg('Copied to scrap buffer');
     end;
 end;
@@ -422,7 +423,15 @@ begin
 end;
 
 procedure TApp.DoPaste(over: Boolean);
+var
+  t: string;
 begin
+  DeleteSelection;
+  { text copied in another program goes first }
+  if ClipboardGet(t) and (t <> '') and ((scrap.lines.Count = 0) or (t <> ScrapText(scrap))) then begin
+    PasteText(t);
+    Exit;
+  end;
   if scrap.lines.Count = 0 then begin Msg('The scrap buffer is empty'); Exit; end;
   PasteScrap(scrap, over);
 end;
@@ -504,7 +513,7 @@ var
   eL, at: Int64;
   eC: Integer;
 begin
-  if not Prompt('File to read: <Esc = abort>', '', fn) then Exit;
+  if not PromptFile('File to read: <Esc = abort>', '', False, fn) then Exit;
   fn := Trim(fn);
   if fn = '' then Exit;
   if not FileExists(fn) then begin Msg('File not found: ' + fn); Exit; end;
@@ -554,7 +563,7 @@ var
   eol, s: string;
 begin
   if not BlockRange(l1, c1, l2, c2) then begin Msg('No block marked'); Exit; end;
-  if not Prompt('File to write: <Esc = abort>', '', fn) then Exit;
+  if not PromptFile('File to write: <Esc = abort>', '', True, fn) then Exit;
   fn := Trim(fn);
   if fn = '' then Exit;
   if FileExists(fn) then
