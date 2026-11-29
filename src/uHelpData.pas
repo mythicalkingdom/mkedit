@@ -25,7 +25,7 @@ const
     (title: 'Cursor movement'; first: cmBegFile; last: cmWordRight),
     (title: 'Editing'; first: cmAddLine; last: cmRedo),
     (title: 'Blocks and buffers'; first: cmAppendScrbuff; last: cmSelectAll),
-    (title: 'Files'; first: cmChangeFilename; last: cmWriteBlock),
+    (title: 'Files'; first: cmChangeFilename; last: cmNewFile),
     (title: 'Windows'; first: cmCloseWindow; last: cmZoomWindow),
     (title: 'Macros'; first: cmExecuteScrap; last: cmMacroWrite),
     (title: 'Printing'; first: cmPrintAll; last: cmSetPrintPageSize),

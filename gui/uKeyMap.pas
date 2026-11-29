@@ -77,8 +77,12 @@ begin
       K.ch := LowerCase(Chr(Key));
       K.mods := K.mods - [mShift];
     end;
-    VK_ADD: begin if not ((ssCtrl in Shift) or (ssAlt in Shift)) then Exit; K.code := kcChar; K.ch := '+'; end;
-    VK_SUBTRACT: begin if not ((ssCtrl in Shift) or (ssAlt in Shift)) then Exit; K.code := kcChar; K.ch := '-'; end;
+    { the grey keypad keys are keys of their own (QEdit's Copy, Cut, Paste): KP+ KP- KP* KP/. Without a command
+      they type their character. }
+    VK_ADD: begin K.code := kcChar; K.ch := 'KP+'; K.mods := K.mods - [mShift]; end;
+    VK_SUBTRACT: begin K.code := kcChar; K.ch := 'KP-'; K.mods := K.mods - [mShift]; end;
+    VK_MULTIPLY: begin K.code := kcChar; K.ch := 'KP*'; K.mods := K.mods - [mShift]; end;
+    VK_DIVIDE: begin K.code := kcChar; K.ch := 'KP/'; K.mods := K.mods - [mShift]; end;
   else
     { digits and symbols only count with Ctrl or Alt held }
     if not ((ssCtrl in Shift) or (ssAlt in Shift)) then Exit;

@@ -122,7 +122,6 @@ type
     procedure CoreColors(Sender: TObject);
     procedure CoreRefresh(Sender: TObject);
     procedure DoGuiCmd(G: Integer);
-    procedure NewEmpty;
     procedure SetKeymap(const AName: String);
     procedure FontStep(Delta: Integer);
     procedure CloseTab(I: Integer);
@@ -138,7 +137,7 @@ implementation
 
 const
   gFontBigger = 1; gFontSmaller = 2; gFontPick = 3; gColorsPick = 4; gTheme = 5; gLineNums = 6;
-  gKeymapQ = 7; gKeymapC = 8; gKeys = 9; gAbout = 10; gNew = 11; gFullscreen = 12;
+  gKeymapQ = 7; gKeymapC = 8; gKeys = 9; gAbout = 10; gFullscreen = 12; gFontReset = 13;
 
 function PickFont(const Cands: array of String; const Fallback: String): String;
 var
@@ -366,7 +365,6 @@ begin
   for M := 0 to High(uDefs.Menus) do
     begin
     Q := NewMenu(uDefs.Menus[M].title, uDefs.Menus[M].hot);
-    if uDefs.Menus[M].title = 'File' then AddG(Q, 'New file', '', gNew);
     for I := 0 to High(uDefs.Menus[M].items) do
       AddCmd(Q, uDefs.Menus[M].items[I].text, uDefs.Menus[M].items[I].cmd, uDefs.Menus[M].items[I].hot);
     end;
@@ -374,6 +372,8 @@ begin
   Q := NewMenu('View', 'V');
   AddG(Q, 'Larger text', 'Ctrl++', gFontBigger);
   AddG(Q, 'Smaller text', 'Ctrl+-', gFontSmaller);
+  AddG(Q, 'Reset text size', 'Ctrl+0', gFontReset);
+  AddG(Q, 'Full screen', 'Alt+Enter', gFullscreen);
   AddG(Q, 'Editor font…', '', gFontPick);
   AddG(Q, 'Colors…', '', gColorsPick);
   AddG(Q, 'Light / dark theme', 'Ctrl+Shift+D', gTheme);
@@ -720,16 +720,6 @@ begin
   RedrawAll;
 end;
 
-procedure TMainForm.NewEmpty;
-var
-  D: TDoc;
-begin
-  D := App.NewDoc('');
-  App.docs.Insert(App.DocIndex(App.CD) + 1, D);
-  App.ShowDoc(App.CW, D);
-  AfterKey;
-end;
-
 procedure TMainForm.DoGuiCmd(G: Integer);
 var
   Fnt: String;
@@ -739,6 +729,8 @@ begin
   case G of
     gFontBigger: FontStep(1);
     gFontSmaller: FontStep(-1);
+    gFontReset: begin FontPx := S_(15); ApplyFont; UpdateView; RedrawAll; SaveSettings; end;
+    gFullscreen: if WindowState = wsFullScreen then WindowState := wsNormal else WindowState := wsFullScreen;
     gFontPick:
       begin
       Fnt := MonoName;
@@ -764,7 +756,6 @@ begin
       'The graphical mkedit: the QEdit style editor on the mkedit core, with a sliding 64K buffer so that files of any ' +
       'size can be edited. Drawn with BGRABitmap and BGRAControls on Lazarus.' + LineEnding + LineEnding +
       'Esc opens the menus, F1 lists every command and key. GPL-3.0-or-later.');
-    gNew: NewEmpty;
   end;
   AfterKey;
 end;
@@ -881,6 +872,8 @@ var
 begin
   if MenuActive then begin MenuKey(Key, Shift); Exit; end;
   if (Key = VK_D) and (Shift = [ssCtrl, ssShift]) then begin Key := 0; DoGuiCmd(gTheme); Exit; end;
+  if (Key = VK_RETURN) and (Shift = [ssAlt]) and (not App.Waiting) then begin Key := 0; DoGuiCmd(gFullscreen); Exit; end;
+  if ((Key = VK_0) or (Key = VK_NUMPAD0)) and (Shift = [ssCtrl]) and (not App.Waiting) then begin Key := 0; DoGuiCmd(gFontReset); Exit; end;
   if ((Key = VK_ADD) or ((Key = VK_OEM_PLUS) and (ssShift in Shift))) and (ssCtrl in Shift) and not (ssAlt in Shift) then
     begin Key := 0; FontStep(1); Exit; end;
   if ((Key = VK_SUBTRACT) or (Key = VK_OEM_MINUS)) and (Shift = [ssCtrl]) and (not App.Waiting) then
@@ -1374,7 +1367,12 @@ var
   I: Integer;
 begin
   if App.Busy or App.Waiting then Exit;
-  if PtInRect(PlusRect, Point(X, Y)) then begin NewEmpty; Exit; end;
+  if PtInRect(PlusRect, Point(X, Y)) then
+    begin
+    App.RunCommand(cmNewFile);
+    AfterKey;
+    Exit;
+    end;
   for I := 0 to High(TabRects) do
     if PtInRect(TabRects[I], Point(X, Y)) then
       begin

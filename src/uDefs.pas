@@ -26,7 +26,7 @@ type
     cmMoveBlock, cmPaste, cmPasteOver, cmShiftLeft, cmShiftRight, cmStoreScrbuff, cmUnmarkBlock, cmSelectAll,
     { files }
     cmChangeFilename, cmEditFile, cmExit, cmFile, cmGExit, cmGFile, cmGPQuit, cmGSave, cmKillFile,
-    cmNextFile, cmPQuit, cmPrevFile, cmQuit, cmReadBlock, cmSaveFile, cmWriteBlock,
+    cmNextFile, cmPQuit, cmPrevFile, cmQuit, cmReadBlock, cmSaveFile, cmWriteBlock, cmNewFile,
     { windows }
     cmCloseWindow, cmGrowWindow, cmHorizontalWindow, cmNextWindow, cmOneWindow, cmPrevWindow,
     cmShrinkWindow, cmZoomWindow,
@@ -64,7 +64,7 @@ const
     'GetScrbuff', 'MarkBlockBegin', 'MarkBlockEnd', 'MarkCharacter', 'MarkColumn', 'MarkLine',
     'MoveBlock', 'Paste', 'PasteOver', 'ShiftLeft', 'ShiftRight', 'StoreScrbuff', 'UnmarkBlock', 'SelectAll',
     'ChangeFilename', 'EditFile', 'Exit', 'File', 'GExit', 'GFile', 'GPQuit', 'GSave', 'KillFile',
-    'NextFile', 'PQuit', 'PrevFile', 'Quit', 'ReadBlock', 'SaveFile', 'WriteBlock',
+    'NextFile', 'PQuit', 'PrevFile', 'Quit', 'ReadBlock', 'SaveFile', 'WriteBlock', 'NewFile',
     'CloseWindow', 'GrowWindow', 'HorizontalWindow', 'NextWindow', 'OneWindow', 'PrevWindow',
     'ShrinkWindow', 'ZoomWindow',
     'ExecuteScrap', 'MacroRead', 'MacroRecord', 'MacroWrite',
@@ -280,6 +280,18 @@ begin
   Bind('A-f', cmMenuFile);
   Bind('A-q', cmMenuQuit);
   Bind('A-p', cmMenuPrint);
+  { the usual desktop keys that were free }
+  Bind('C-ENTER', cmExecuteScrap);      { QEdit's own key for it }
+  Bind('C-TAB', cmNextFile);            { next / previous file }
+  Bind('C-S-TAB', cmPrevFile);
+  Bind('C-F6', cmNextFile);
+  Bind('C-S-F6', cmPrevFile);
+  Bind('C-F4', cmExit);                 { close the file }
+  Bind('A-F4', cmGExit);                { quit }
+  Bind('C-UP', cmScrollUp);             { scroll without moving the cursor }
+  Bind('C-DOWN', cmScrollDown);
+  Bind('C-BS', cmDelLtWord);            { delete the word to the left }
+  Bind('A-LEFT', cmPrevPosition);       { back to where the cursor was }
   { undo/redo: Ctrl-_ keeps QEdit's GetPrev, so undo is Alt-/ (and ^Q U), redo is Ctrl-^ (JOE's) and Alt-? }
   Bind('A-/', cmUndo);
   Bind('C-q u', cmUndo);
@@ -364,6 +376,7 @@ initialization
   AddItem('K', 'Kill file (delete)', cmKillFile);
   AddItem('O', 'Shell', cmShell);
   AddItem('D', 'Dos command', cmDos);
+  AddItem('T', 'New file', cmNewFile);
   AddItem('M', 'Mark file unmodified', cmNotModified);
   AddMenu('Block', 'B');
   AddItem('B', 'Mark block begin', cmMarkBlockBegin);

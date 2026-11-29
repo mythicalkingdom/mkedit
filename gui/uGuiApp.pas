@@ -20,6 +20,7 @@ const
     'key C-y = Redo' + LineEnding +
     'key C-a = SelectAll' + LineEnding +
     'key C-s = SaveFile' + LineEnding +
+    'key C-n = NewFile' + LineEnding +
     'key C-w = Exit' + LineEnding +
     'key C-f = Find' + LineEnding +
     'key C-h = FindReplace' + LineEnding +

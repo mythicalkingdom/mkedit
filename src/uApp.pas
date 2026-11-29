@@ -237,6 +237,7 @@ type
     procedure CloseDoc(d: TDoc);
     procedure DoNextPrevFile(dir: Integer);
     procedure DoEditFile;
+    procedure DoNewFile;
     procedure DoChangeName;
     procedure DoExit(mode: Integer);
     procedure DoGlobal(mode: Integer);
@@ -799,7 +800,8 @@ begin
     if selByKey and (bKind <> bkNone) and (not inShiftMove) then begin
       if (k.code in [kcBack, kcDel]) and (k.mods = []) then begin
         if DeleteSelection then Exit;
-      end else if ((k.code = kcChar) and ((k.mods - [mShift]) = [])) or
+      end else if ((k.code = kcChar) and ((k.mods - [mShift]) = []) and (bindMap.IndexOf(KeyName(k)) < 0) and
+                   (macros.IndexOf(KeyName(k)) < 0)) or
                   ((k.code in [kcEnter, kcTab]) and (k.mods = [])) then
         DeleteSelection
       else if k.code in [kcUp, kcDown, kcLeft, kcRight, kcHome, kcEnd, kcPgUp, kcPgDn] then begin
@@ -839,7 +841,9 @@ begin
     end;
   end;
   if (k.code = kcChar) and ((k.mods - [mShift]) = []) then begin
-    TypeChar(k.ch);
+    { a keypad key (the GUI names them KP+ KP- KP* KP/) that has no command is just its character }
+    if (Length(k.ch) = 3) and (Copy(k.ch, 1, 2) = 'KP') then TypeChar(k.ch[3])
+    else TypeChar(k.ch);
     lastCmd := cmNone;
   end;
 end;

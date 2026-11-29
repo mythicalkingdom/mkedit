@@ -82,6 +82,12 @@ are recognised in gcc/clang/go/rustc/grep (`file:line:col:`), Free Pascal (`file
 (`File "x", line N`) form. `^K ;` looks a name up in the nearest `tags` file (ctags). Not done from JOE: the
 in-editor shell window and incremental search.
 
+Standard desktop keys that were free are bound in both editors (a terminal can only send some of them): `Ctrl+Tab` /
+`Ctrl+Shift+Tab` or `Ctrl+F6` / `Ctrl+Shift+F6` next / previous file, `Ctrl+F4` close the file, `Alt+F4` and `Alt+X` quit,
+`Ctrl+Enter` play the scrap macro, `Ctrl+Up` / `Ctrl+Down` scroll a line, `Ctrl+Backspace` delete the word to the left,
+`Alt+Left` back to the previous position, `F1` help; new file is in the File menu (`Esc F T`). mkeditg adds `Alt+Enter`
+full screen, `Ctrl+0` normal text size, and the grey keypad `+ - *` as keys of their own (`key KP+ = Copy` etc.).
+
 Things a terminal cannot do, and what replaces them: **Ctrl-M is Enter**, so macro recording is
 `F12` (or `^OM`); *ExecuteScrap* (Ctrl-Enter) is `F11`. Alt+key is Esc+key, so some terminals need
 "Alt sends Escape" turned on. Shift/Ctrl/Alt with F-keys and arrows use xterm sequences.

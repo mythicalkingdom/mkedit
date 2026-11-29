@@ -141,6 +141,7 @@ begin
     cmWriteBlock: DoWriteBlock;
     { --- files --- }
     cmEditFile: DoEditFile;
+    cmNewFile: DoNewFile;
     cmChangeFilename: DoChangeName;
     cmNextFile: DoNextPrevFile(1);
     cmPrevFile: DoNextPrevFile(-1);

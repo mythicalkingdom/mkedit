@@ -385,6 +385,44 @@ def x_ctrl_symbols(env):
     d = xkeys(env, "a.txt", ["Right", "Right", "Control_L+bracketright", "Alt_L+slash"])
     eq(d["lines"][0], "abcd")
 
+# ------------------------------------------------------------------ desktop keys that were free
+@test
+def tab_keys_switch_files(env):
+    env.write("a.txt", "A\n"); env.write("b.txt", "B\n")
+    d = gui(env, ["a.txt", "b.txt"], "C-TAB")
+    eq(d["file"].split("/")[-1], "a.txt")
+    d = gui(env, ["a.txt", "b.txt"], "C-S-TAB")
+    eq(d["file"].split("/")[-1], "a.txt")
+    d = gui(env, ["a.txt", "b.txt"], "C-F6 C-F6")
+    eq(d["file"].split("/")[-1], "b.txt")
+
+@test
+def keypad_keys_type_unless_bound(env):
+    env.write("a.txt", "x\n")
+    d = gui(env, ["a.txt"], "KP+ KP- KP* KP/")
+    eq(d["lines"][0], "+-*/x")
+    env.cfg("key KP+ = Copy\nkey KP* = Paste\n")
+    d = gui(env, ["a.txt"], "S-RIGHT KP+ END KP*")
+    eq(d["lines"][0], "xx")
+
+@test
+def new_file_command_and_alt_f4(env):
+    env.cfg("gui.keymap = cua\n")
+    env.write("a.txt", "A\n")
+    d = gui(env, ["a.txt"], "C-n")
+    eq(d["docs"], "2")
+    d = gui(env, ["a.txt"], "x A-F4", answers=["n", "<esc>"])
+    eq(d["docs"], "1")
+
+@test
+def ctrl_backspace_and_ctrl_arrows(env):
+    env.write("a.txt", "one two three\n")
+    d = gui(env, ["a.txt"], "END C-BS")
+    eq(d["lines"][0], "one two ")
+    env.write("b.txt", "".join("l%d\n" % i for i in range(1, 80)))
+    d = gui(env, ["b.txt"], "C-DOWN C-DOWN C-DOWN")
+    eq(d["line"], 4)                                    # the cursor is pushed along when it leaves the screen top
+
 def main():
     global XSERVER
     verbose = "-v" in sys.argv

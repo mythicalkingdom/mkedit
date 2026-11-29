@@ -187,6 +187,16 @@ begin
   OpenFiles(s);
 end;
 
+{ A new, unnamed file after the current one }
+procedure TApp.DoNewFile;
+var
+  d: TDoc;
+begin
+  d := NewDoc('');
+  docs.Insert(DocIndex(CD) + 1, d);
+  ShowDoc(CW, d);
+end;
+
 procedure TApp.DoChangeName;
 var
   s: string;

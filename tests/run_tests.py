@@ -650,12 +650,12 @@ def macro_on_key(env):
     s = env.start("a.txt")
     s.send(F12, 0.3)
     assert "Assign to what key" in s.text(), s.text()
-    s.send("\x1b[1;3S", 0.3)            # Alt-F4
+    s.send("\x1b[18;3~", 0.3)            # Alt-F4
     s.send("-", 0.1); s.send(HOME, 0.1); s.send(DOWN, 0.1)
     s.send(F12, 0.3)
     assert "recorded" in s.text().lower(), s.text()
-    s.send("\x1b[1;3S", 0.3)
-    s.send("\x1b[1;3S", 0.3)
+    s.send("\x1b[18;3~", 0.3)
+    s.send("\x1b[18;3~", 0.3)
     s.send(SAVE, 0.4)
     eq(read(env, "a.txt"), "-a\n-b\n-c\nd\n")
     
@@ -948,7 +948,7 @@ def config_file_options_and_keys(env):
 def macro_file_write_and_read(env):
     env.write("a.txt", "a\nb\n")
     s = env.start("a.txt")
-    s.send(F12, 0.3); s.send("\x1b[1;3S", 0.3)
+    s.send(F12, 0.3); s.send("\x1b[18;3~", 0.3)
     s.send("#", 0.1); s.send(HOME, 0.1); s.send(DOWN, 0.1)
     s.send(F12, 0.3)
     s.send(ESC, 0.3); s.send("m", 0.2); s.send("w", 0.3)
@@ -959,7 +959,7 @@ def macro_file_write_and_read(env):
     s2 = env.start("b.txt")
     s2.send(ESC, 0.3); s2.send("m", 0.2); s2.send("r", 0.3)
     s2.send("m.mac\r", 0.4)
-    s2.send("\x1b[1;3S", 0.3)
+    s2.send("\x1b[18;3~", 0.3)
     s2.send(SAVE, 0.4)
     eq(read(env, "b.txt"), "#1\n2\n")
 
@@ -1568,6 +1568,39 @@ def terminal_does_not_select_with_shift_arrows(env):
     # shift selection is a GUI feature: the terminal keeps QEdit's behaviour
     s, t = edit(env, "abc\n", "\x1b[1;2C", "X")
     eq(t, "Xabc\n")
+
+# ------------------------------------------------------------------ desktop keys that were free
+@test
+def ctrl_up_down_scroll_without_moving_the_cursor(env):
+    env.write("a.txt", "".join("line%d\n" % i for i in range(1, 100)))
+    s = env.start("a.txt")
+    s.send(DOWN * 5, 0.3)
+    s.send("\x1b[1;5B" * 3, 0.3)                      # Ctrl-Down x3
+    assert s.row(1).startswith("line4"), s.row(1)
+    eq(s.line_no(), 6)
+    s.send("\x1b[1;5A", 0.3)
+    assert s.row(1).startswith("line3"), s.row(1)
+
+@test
+def ctrl_f4_closes_the_file_and_asks_when_changed(env):
+    env.write("a.txt", "x\n")
+    s = env.start("a.txt")
+    s.send("abc", 0.2)
+    s.send("\x1b[1;5S", 0.4)                           # Ctrl-F4
+    assert "Save changes" in s.text(), s.text()
+    s.send("n", 0.3)
+    s.send(ESC, 0.3)
+    assert s.exited()
+
+@test
+def new_file_from_the_menu(env):
+    env.write("a.txt", "A\n")
+    s = env.start("a.txt")
+    s.send(ESC, 0.3); s.send("f", 0.3); s.send("t", 0.4)
+    assert "(no name)" in s.row(0), s.row(0)
+    s.send("hi", 0.2)
+    s.send(ctrl("k") + "p", 0.3)
+    assert s.stat()[4].endswith("a.txt"), s.stat()
 
 
 def main():
