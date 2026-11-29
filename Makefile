@@ -3,7 +3,7 @@
 #   make gui          build the GUI editor, build/mkeditg (needs Lazarus, BGRABitmap and BGRAControls, see gui/README.md)
 #   make install      install mkedit (and mkeditg, its menu entry and icons, if `make gui` built it)   (PREFIX=/usr/local, DESTDIR for packaging)
 #   make uninstall    remove them again
-#   make deb          build a Debian package, build/mkedit_<version>_<arch>.deb (includes mkeditg if built)
+#   make deb          build a Debian package, build/mkedit_<version>_<arch>.deb (builds and includes mkeditg when Lazarus is there)
 #   make test         behavioural tests of the terminal editor on a pty (python3 + `pip install pyte`)
 #   make test-gui     behavioural tests of the GUI editor on a nested X server (Xephyr)
 #   make doctest      randomized test of the sliding buffer and undo log (no terminal needed)
@@ -51,7 +51,9 @@ uninstall:
 	rm -f $(DESTDIR)$(DOCDIR)/README.md $(DESTDIR)$(DOCDIR)/LICENSE $(DESTDIR)$(DOCDIR)/mkedit.cfg
 	rmdir $(DESTDIR)$(DOCDIR) 2>/dev/null || true
 
+# the package includes mkeditg: it is built first (a machine without Lazarus gets a package without the GUI)
 deb: $(BIN)
+	@$(MAKE) gui || echo "mkeditg could not be built (Lazarus with BGRABitmap and BGRAControls is needed): packaging without it"
 	tools/mkdeb.sh
 
 # Engine stress test (no terminal needed)
