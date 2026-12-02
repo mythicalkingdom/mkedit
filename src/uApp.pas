@@ -378,7 +378,7 @@ begin
   optSmart := False; optExpand := True; optTabsOut := False; optBackup := True;
   optCutLine := True; optLineBefore := False;
   optTrim := True; optEof := True; optDelJoin := True; optReturnSplit := True; optDelWs := True;
-  optLastPrompt := True; killMax := 30; buildCmd := 'make'; errLine := -1; fOptsR := 'I'; hlLen := 0;
+  optLastPrompt := False; killMax := 30; buildCmd := 'make'; errLine := -1; fOptsR := 'I'; hlLen := 0;
   defExts := TStringList.Create;
   cfgMacros := TStringList.Create;
   expandMode := 0;

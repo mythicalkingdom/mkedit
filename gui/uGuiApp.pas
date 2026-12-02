@@ -107,6 +107,7 @@ constructor TGuiApp.Create;
 begin
   inherited Create;
   optShiftSelect := True;
+  optLastPrompt := True;      { closing the last file leaves an empty window (KeepEmptyWindow) instead of quitting }
   gSize := 15;
   gKeymap := 'qedit';
   Answers := TStringList.Create;

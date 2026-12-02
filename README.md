@@ -110,7 +110,7 @@ background (PgUp/PgDn) with the result showing at once, `S` to save them into th
     backup = on             entermatching = off      smarttabs = off
     expandtabs = auto       # auto | on | off, see below
     tabsout = off           cutcopyline = on         lineblockbefore = on
-    trimblanks = on         eofmarker = on           lastfileprompt = on
+    trimblanks = on         eofmarker = on           lastfileprompt = off
     delchjoin = on          returnsplit = on         delrtwordblanks = on
     findoptions = I         replaceoptions = I       killbuffer = 30
     extensions = .c .h      # tried in turn for a name that does not exist and has no dot
@@ -132,7 +132,7 @@ background (PgUp/PgDn) with the result showing at once, `S` to save them into th
 * **Macros** are recorded as key presses (as in QEdit) but there is no `QCONFIG` program; use the
   config file for keys and colours.
 * Line blocks go *after* the cursor line, as in QEdit (`lineblockbefore = on` for above).
-* When the last file is closed (`^KD`, `^KX`, `^KQ`) mkedit asks for another one, as QEdit does by default; Esc leaves (`lastfileprompt = off` to quit at once). The menu's Quit asks before discarding changes.
+* Closing the last file (`^KD`, `^KX`, `^KQ`, the Quit menu) ends the editor. QEdit asks for another file instead; `lastfileprompt = on` gives that. In mkeditg an empty window stays. The menu's Quit asks before discarding changes.
 * **KillFile** (`^KZ`) deletes the file from disk but leaves it loaded and marked changed.
 * Trailing blanks are removed from lines you edited when the cursor leaves them (`trimblanks = off`).
 * **DeleteBlock** puts the whole block in the kill buffer as one entry; the kill buffer holds 30 entries per file.

@@ -122,7 +122,10 @@ procedure TApp.AskForFile(ph: TDoc);
 var
   sel: string;
 begin
-  if ChooseFiles(sel) then OpenFiles(sel);
+  { a front end that keeps an empty window (the GUI) does not ask: closing the last file leaves a blank one }
+  if not KeepEmptyWindow then begin
+    if ChooseFiles(sel) then OpenFiles(sel);
+  end;
   if (docs.Count > 1) and (DocIndex(ph) >= 0) then CloseDoc(ph)
   else if (docs.Count <= 1) and (not KeepEmptyWindow) then running := False;
   msgText := '';

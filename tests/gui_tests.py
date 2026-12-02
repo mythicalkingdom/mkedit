@@ -423,6 +423,29 @@ def ctrl_backspace_and_ctrl_arrows(env):
     d = gui(env, ["b.txt"], "C-DOWN C-DOWN C-DOWN")
     eq(d["line"], 4)                                    # the cursor is pushed along when it leaves the screen top
 
+@test
+def closing_the_last_file_keeps_an_empty_window_instead_of_a_dialog(env):
+    # Exit, File, PQuit and Quit all close the file; the last one used to bring up the Open files dialog
+    env.write("a.txt", "x\n")
+    for keys in ("C-k d", "C-k x", "C-k q"):
+        d = gui(env, ["a.txt"], keys, timeout=20)
+        eq(d["docs"], "1", keys)
+        eq(d["names"], ",", keys)
+    env.cfg("key F8 = Quit\n")
+    d = gui(env, ["a.txt"], "F8", timeout=20)
+    eq((d["docs"], d["names"]), ("1", ","))
+
+@test
+def exit_the_editor_really_exits(env):
+    env.write("a.txt", "x\n")
+    dump = os.path.join(env.root, "dump.txt")
+    for keys in ("A-x", "A-q x", "A-q q"):
+        e = dict(os.environ, HOME=env.home, DISPLAY=DISPLAY)
+        # the program must end by itself (no dump is written when it quits before the script finishes)
+        r = subprocess.run([BIN, "--size", "800x500", "--dump", dump, "--keys", keys, env.path("a.txt")], env=e,
+                           cwd=env.data, capture_output=True, timeout=20)
+        assert r.returncode == 0, (keys, r.returncode)
+
 def main():
     global XSERVER
     verbose = "-v" in sys.argv

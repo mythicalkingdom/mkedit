@@ -367,10 +367,10 @@ initialization
   AddItem('N', 'Next file', cmNextFile);
   AddItem('P', 'Prev file', cmPrevFile);
   AddItem('S', 'Save file', cmSaveFile);
-  AddItem('F', 'File (save and close)', cmFile);
-  AddItem('E', 'Exit (close file)', cmExit);
-  AddItem('Q', 'PQuit (close, no save)', cmPQuit);
-  AddItem('G', 'GFile (save all, exit)', cmGFile);
+  AddItem('F', 'Save and close file', cmFile);
+  AddItem('E', 'Close file (asks to save)', cmExit);
+  AddItem('Q', 'Close file, discarding changes (warns)', cmPQuit);
+  AddItem('G', 'Save all files and exit', cmGFile);
   AddItem('R', 'Read block', cmReadBlock);
   AddItem('W', 'Write block', cmWriteBlock);
   AddItem('K', 'Kill file (delete)', cmKillFile);
@@ -459,9 +459,9 @@ initialization
   AddItem('P', 'Previous error', cmPrevError);
   AddItem('T', 'Tag lookup (ctags)', cmTag);
   AddMenu('Quit', 'Q');
-  AddItem('X', 'GExit (ask, exit all)', cmGExit);
-  AddItem('Q', 'GPQuit (warn, exit all)', cmGPQuit);
-  AddItem('S', 'GSave (save all)', cmGSave);
-  AddItem('U', 'Quit (discard file)', cmQuit);
+  AddItem('X', 'Exit the editor (asks to save changes)', cmGExit);
+  AddItem('Q', 'Exit the editor (warns about changes)', cmGPQuit);
+  AddItem('S', 'Save all files', cmGSave);
+  AddItem('U', 'Close file without saving or asking', cmQuit);
 
 end.

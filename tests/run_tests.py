@@ -420,10 +420,24 @@ def exit_prompts_to_save(env):
     s.send(ctrl("k") + "d", 0.3)
     assert "Save changes" in s.text(), s.text()
     s.send("n", 0.3)
-    assert "File(s) to edit" in s.text(), "the last file went: expect the file prompt\n" + s.text()
-    s.send(ESC, 0.3)
     assert s.exited()
     eq(read(env, "a.txt"), "x\n")
+
+@test
+def closing_the_last_file_quits_by_default_and_asks_for_another_with_lastfileprompt(env):
+    env.write("a.txt", "x\n")
+    for keys in ([ESC, "q", "u"], [ctrl("k") + "d"]):
+        s = env.start("a.txt")
+        for k in keys: s.send(k, 0.4)
+        assert s.exited(1.0), "Quit / Exit on the last file ends the editor"
+    os.makedirs(os.path.join(env.home, ".config", "mkedit"), exist_ok=True)
+    with open(os.path.join(env.home, ".config", "mkedit", "mkedit.cfg"), "w") as f:
+        f.write("lastfileprompt = on\n")
+    s = env.start("a.txt")
+    s.send(ctrl("k") + "d", 0.4)
+    assert "File(s) to edit" in s.text(), s.text()
+    s.send(ESC, 0.4)
+    assert s.exited()
 
 @test
 def exit_save_yes(env):
@@ -432,7 +446,6 @@ def exit_save_yes(env):
     s.send("abc", 0.2)
     s.send(ctrl("k") + "d", 0.3)
     s.send("y", 0.4)
-    s.send(ESC, 0.3)
     assert s.exited()
     eq(read(env, "a.txt"), "abcx\n")
 
@@ -442,7 +455,6 @@ def file_command_saves_and_exits(env):
     s = env.start("a.txt")
     s.send("abc", 0.2)
     s.send(ctrl("k") + "x", 0.4)
-    s.send(ESC, 0.3)
     assert s.exited()
     eq(read(env, "a.txt"), "abcx\n")
 
@@ -457,7 +469,6 @@ def pquit_warns(env):
     assert not s.exited(0.5)
     s.send(ctrl("k") + "q", 0.3)
     s.send("y", 0.3)
-    s.send(ESC, 0.3)
     assert s.exited()
     eq(read(env, "a.txt"), "x\n")
 
@@ -471,7 +482,6 @@ def menu_quit_asks_when_modified(env):
     s.send("n", 0.3)
     assert not s.exited(0.5)
     s.send(ESC, 0.3); s.send("q", 0.3); s.send("u", 0.3); s.send("y", 0.3)
-    s.send(ESC, 0.3)
     assert s.exited()
     eq(read(env, "a.txt"), "x\n")
 
@@ -798,7 +808,6 @@ def temp_files_removed(env):
     prefix = "mkedit-%d-" % pid
     assert [f for f in os.listdir(tmp) if f.startswith(prefix)], "temp files should exist while editing"
     s.send(ctrl("k") + "q", 0.4)
-    s.send(ESC, 0.3)
     assert s.exited()
     eq([f for f in os.listdir(tmp) if f.startswith(prefix)], [], "temp files left behind")
 
@@ -954,7 +963,7 @@ def macro_file_write_and_read(env):
     s.send(ESC, 0.3); s.send("m", 0.2); s.send("w", 0.3)
     s.send("m.mac\r", 0.4)
     assert os.path.exists(env.path("m.mac"))
-    s.send(ctrl("k") + "q", 0.3); s.send("y", 0.3); s.send(ESC, 0.3)
+    s.send(ctrl("k") + "q", 0.3); s.send("y", 0.3)
     env.write("b.txt", "1\n2\n")
     s2 = env.start("b.txt")
     s2.send(ESC, 0.3); s2.send("m", 0.2); s2.send("r", 0.3)
@@ -1026,7 +1035,6 @@ def terminal_restored_on_exit(env):
     env.write("a.txt", "x\n")
     s = env.start("a.txt")
     s.send(ctrl("k") + "d", 0.4)
-    s.send(ESC, 0.3)
     assert s.exited()
 
 # ------------------------------------------------------------------ from chapters 2 and 3 of the manual
@@ -1589,7 +1597,6 @@ def ctrl_f4_closes_the_file_and_asks_when_changed(env):
     s.send("\x1b[1;5S", 0.4)                           # Ctrl-F4
     assert "Save changes" in s.text(), s.text()
     s.send("n", 0.3)
-    s.send(ESC, 0.3)
     assert s.exited()
 
 @test
