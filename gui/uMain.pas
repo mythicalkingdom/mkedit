@@ -53,6 +53,7 @@ type
     LineH, GutterW, SbW: Integer;
     { menus }
     MenuDefs: array of TMenuDef;
+    NVis: Integer;      { the menus shown in the bar: MenuDefs has one more, the hidden Quit menu that only Alt+Q opens }
     MenuRects: array of TRect;
     MenuActive: Boolean;
     MenuOpen, MenuItem, MenuHover: Integer;
@@ -395,14 +396,50 @@ var
 
 begin
   SetLength(Defs, 0);
-  { the QEdit menus, as the terminal program has them }
+  { the QEdit menus, regrouped for a GUI: File takes over what the Quit menu held (the keys stay), and Block and Edit
+    gain Read/Write block and Copy/Paste }
   for M := 0 to High(uDefs.Menus) do
     begin
+    if uDefs.Menus[M].title = 'Quit' then
+      begin
+      Q := NewMenu('Quit', 'Q');
+      for I := 0 to High(uDefs.Menus[M].items) do
+        AddCmd(Q, uDefs.Menus[M].items[I].text, uDefs.Menus[M].items[I].cmd, uDefs.Menus[M].items[I].hot);
+      Continue;
+      end;
     Q := NewMenu(uDefs.Menus[M].title, uDefs.Menus[M].hot);
+    if uDefs.Menus[M].title = 'File' then
+      begin
+      AddCmd(Q, 'New file', cmNewFile, 'T');
+      AddCmd(Q, 'Open / Edit file', cmEditFile, 'L');
+      AddCmd(Q, 'Save file', cmSaveFile, 'S');
+      AddCmd(Q, 'Save all files', cmGSave, 'A');
+      AddCmd(Q, 'Save and close file', cmFile, 'F');
+      AddCmd(Q, 'Next file', cmNextFile, 'N');
+      AddCmd(Q, 'Prev file', cmPrevFile, 'P');
+      AddCmd(Q, 'Mark file unmodified', cmNotModified, 'M');
+      AddCmd(Q, 'Close file (asks to save)', uDefs.cmExit, 'E');
+      AddCmd(Q, 'Close file, discarding changes (warns)', cmPQuit, 'Q');
+      AddCmd(Q, 'Close file without saving or asking', cmQuit, 'U');
+      AddCmd(Q, 'Save all files and exit', cmGFile, 'G');
+      AddCmd(Q, 'Exit the editor (asks to save changes)', cmGExit, 'X');
+      AddCmd(Q, 'Exit the editor (warns about changes)', cmGPQuit, 'W');
+      Continue;
+      end;
+    if uDefs.Menus[M].title = 'Edit' then
+      begin
+      AddCmd(Q, 'Copy', cmCopy, 'Y');
+      AddCmd(Q, 'Paste', cmPaste, 'V');
+      end;
     for I := 0 to High(uDefs.Menus[M].items) do
       AddCmd(Q, uDefs.Menus[M].items[I].text, uDefs.Menus[M].items[I].cmd, uDefs.Menus[M].items[I].hot);
+    if uDefs.Menus[M].title = 'Block' then
+      begin
+      AddCmd(Q, 'Read block', cmReadBlock, 'R');
+      AddCmd(Q, 'Write block', cmWriteBlock, 'W');
+      end;
     end;
-  { this program's own: View and Help go before Quit }
+  { this program's own }
   Q := NewMenu('View', 'V');
   AddG(Q, 'Larger text', 'Ctrl++', gFontBigger);
   AddG(Q, 'Smaller text', 'Ctrl+-', gFontSmaller);
@@ -417,7 +454,7 @@ begin
   Q := NewMenu('Help', 'H');
   AddG(Q, 'Keys and commands', 'F1', gKeys);
   AddG(Q, 'About mkeditg', '', gAbout);
-  { Quit last }
+  { Quit last, hidden from the bar: Alt+Q still opens it, so its letters (X, Q, S, U) keep working }
   for I := 0 to High(Defs) do
     if Defs[I].Title = 'Quit' then
       begin
@@ -427,6 +464,7 @@ begin
       Defs[High(Defs)] := QuitDef;
       Break;
       end;
+  NVis := Length(Defs) - 1;
   SetLength(MenuDefs, Length(Defs));
   for I := 0 to High(Defs) do MenuDefs[I] := Defs[I];
   SetLength(MenuRects, Length(MenuDefs));
@@ -470,7 +508,7 @@ begin
   SetLength(DropRects, Length(MenuDefs[Idx].Items));
   for I := 0 to High(DropRects) do
     DropRects[I] := Rect(S_(6), S_(5) + I * S_(32), W - S_(6), S_(5) + (I + 1) * S_(32));
-  Drop.SetBounds(Min(MenuRects[Idx].Left, Max(0, ClientWidth - W - S_(4))), MenuBar.Top + MenuBar.Height, W, H);
+  Drop.SetBounds(Min(MenuRects[Min(Idx, NVis - 1)].Left, Max(0, ClientWidth - W - S_(4))), MenuBar.Top + MenuBar.Height, W, H);
   Drop.Visible := True;
   Drop.BringToFront;
   Drop.DiscardBitmap;
@@ -518,8 +556,8 @@ var
 begin
   case Key of
     VK_ESCAPE: if MenuOpen >= 0 then begin OpenMenu(-1); MenuActive := True; end else CloseMenu;
-    VK_LEFT: begin if MenuOpen < 0 then MenuOpen := 0; OpenMenu((MenuOpen + High(MenuDefs)) mod Length(MenuDefs)); end;
-    VK_RIGHT: begin if MenuOpen < 0 then MenuOpen := 0; OpenMenu((MenuOpen + 1) mod Length(MenuDefs)); end;
+    VK_LEFT: begin if MenuOpen < 0 then MenuOpen := 0; OpenMenu((Min(MenuOpen, NVis - 1) + NVis - 1) mod NVis); end;
+    VK_RIGHT: begin if MenuOpen < 0 then MenuOpen := 0; OpenMenu((Min(MenuOpen, NVis - 1) + 1) mod NVis); end;
     VK_DOWN: if MenuOpen < 0 then OpenMenu(0)
       else begin MenuItem := (MenuItem + 1) mod Length(MenuDefs[MenuOpen].Items); Drop.DiscardBitmap; end;
     VK_UP: if MenuOpen >= 0 then
@@ -531,7 +569,7 @@ begin
       C := Chr(Key);
       if MenuOpen < 0 then
         begin
-        for I := 0 to High(MenuDefs) do
+        for I := 0 to NVis - 1 do
           if MenuDefs[I].Hot = C then begin OpenMenu(I); Break; end;
         end
       else
@@ -552,7 +590,7 @@ begin
   Bitmap.FontHeight := S_(15);
   Bitmap.FontStyle := [];
   X := S_(8);
-  for I := 0 to High(MenuDefs) do
+  for I := 0 to NVis - 1 do
     begin
     W := Bitmap.TextSize(MenuDefs[I].Title).cx + S_(24);
     MenuRects[I] := Rect(X, S_(4), X + W, MenuBar.Height - S_(3));
@@ -569,7 +607,7 @@ var
   I, H: Integer;
 begin
   H := -1;
-  for I := 0 to High(MenuRects) do
+  for I := 0 to NVis - 1 do
     if PtInRect(MenuRects[I], Point(X, Y)) then H := I;
   if H <> MenuHover then begin MenuHover := H; MenuBar.DiscardBitmap; end;
   if (H >= 0) and MenuActive and (MenuOpen >= 0) and (H <> MenuOpen) then OpenMenu(H);
@@ -584,7 +622,7 @@ procedure TMainForm.MenuBarMouseUp(Sender: TObject; Button: TMouseButton; Shift:
 var
   I: Integer;
 begin
-  for I := 0 to High(MenuRects) do
+  for I := 0 to NVis - 1 do
     if PtInRect(MenuRects[I], Point(X, Y)) then
       begin
       if MenuOpen = I then CloseMenu else OpenMenu(I);
