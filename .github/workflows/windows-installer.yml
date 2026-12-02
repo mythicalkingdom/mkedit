@@ -1,0 +1,90 @@
+name: Windows installer
+
+# Builds mkeditg.exe with Lazarus on a Windows runner and wraps it in an Inno Setup installer.
+#   - every push to main that touches the editor or the installer: a check that it still builds (the artifact is kept 14 days)
+#   - Actions, "Windows installer", Run workflow: the same by hand
+#   - a tag such as v0.1.0: the same, and the installer is attached to a GitHub release for that tag
+# The Windows build is new and has never been run by a person: if a step fails, the log says where.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'gui/**'
+      - 'icons/**'
+      - 'installer/**'
+      - 'build.bat'
+      - 'mkedit.cfg'
+      - '.github/workflows/windows-installer.yml'
+    tags: ['v*']
+
+permissions:
+  contents: write      # to attach the installer to a release
+
+jobs:
+  installer:
+    runs-on: windows-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install Lazarus and Free Pascal
+        uses: gcarreno/setup-lazarus@v3
+        with:
+          lazarus-version: stable
+          with-cache: true
+
+      - name: Show the compiler (it must be 64 bit)
+        shell: cmd
+        run: |
+          fpc -iV
+          fpc -iTP
+          lazbuild --version
+
+      - name: BGRABitmap and BGRAControls
+        shell: pwsh
+        run: |
+          git clone --depth 1 https://github.com/bgrabitmap/bgrabitmap "$env:RUNNER_TEMP\bgrabitmap"
+          git clone --depth 1 https://github.com/bgrabitmap/bgracontrols "$env:RUNNER_TEMP\bgracontrols"
+          lazbuild --add-package-link "$env:RUNNER_TEMP\bgrabitmap\bgrabitmap\bgrabitmappack.lpk"
+          lazbuild --add-package-link "$env:RUNNER_TEMP\bgracontrols\bgracontrols.lpk"
+
+      - name: Version
+        id: version
+        shell: pwsh
+        run: |
+          $line = Select-String -Path src\uApp.pas -Pattern "^\s*VERSION = '(.*)';" | Select-Object -First 1
+          $v = $line.Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "version $v"
+          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+            $tag = $env:GITHUB_REF_NAME
+            if ($tag -ne "v$v") { throw "tag $tag does not match VERSION $v in src\uApp.pas" }
+          }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          "C:\Program Files (x86)\Inno Setup 6" >> $env:GITHUB_PATH
+
+      - name: Build mkeditg.exe and the installer
+        shell: cmd
+        run: installer\build-installer.bat
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: mkeditg-${{ steps.version.outputs.version }}-setup
+          path: installer/Output/*.exe
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: installer/Output/*.exe
+          generate_release_notes: true
