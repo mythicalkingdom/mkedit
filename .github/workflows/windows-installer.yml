@@ -98,14 +98,11 @@ jobs:
       - name: Check out
         uses: actions/checkout@v4
 
-      - name: GTK2 development files
-        run: sudo apt-get update && sudo apt-get install -y libgtk2.0-dev
-
-      - name: Install Lazarus and Free Pascal
-        uses: gcarreno/setup-lazarus@v3
-        with:
-          lazarus-version: stable
-          with-cache: true
+      - name: Lazarus, Free Pascal and GTK2 (Ubuntu packages)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y lazarus-ide-gtk2 lcl-gtk2 fpc libgtk2.0-dev
+          lazbuild --version
 
       - name: BGRABitmap and BGRAControls
         run: |
