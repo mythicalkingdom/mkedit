@@ -10,7 +10,7 @@ uses
 
 const
   FileEditPrompt = 'File(s) to edit (a wildcard like *.c gives a pick list): <Esc = abort>';
-  VERSION = '0.1.2';
+  VERSION = '0.1.3';
   MAXWIN = 8;
 
 function ConfigDir: string;

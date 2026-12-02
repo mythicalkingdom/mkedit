@@ -135,6 +135,28 @@ procedure ParseCommandLine(var C: TCmdLine);
 
 implementation
 
+var
+  TimingOn: Boolean = False;
+  TimingT0: QWord = 0;
+
+{ MKEDITG_TIMING=1: append the milliseconds since start at the main start-up steps to mkeditg-timing.log in the
+  temp folder (to find what makes the start slow) }
+procedure Tm(const What: String);
+var
+  F: TextFile;
+  Fn: String;
+begin
+  if not TimingOn then Exit;
+  Fn := IncludeTrailingPathDelimiter(GetTempDir(False)) + 'mkeditg-timing.log';
+  try
+    AssignFile(F, Fn);
+    if FileExists(Fn) then Append(F) else Rewrite(F);
+    WriteLn(F, (GetTickCount64 - TimingT0):6, ' ms  ', What);
+    CloseFile(F);
+  except
+  end;
+end;
+
 const
   gFontBigger = 1; gFontSmaller = 2; gFontPick = 3; gColorsPick = 4; gTheme = 5; gLineNums = 6;
   gKeymapQ = 7; gKeymapC = 8; gKeys = 9; gAbout = 10; gFullscreen = 12; gFontReset = 13;
@@ -205,7 +227,11 @@ var
   I, N, P: Integer;
   Ent: String;
 begin
+  TimingOn := GetEnvironmentVariable('MKEDITG_TIMING') <> '';
+  TimingT0 := GetTickCount64;
   inherited CreateNew(TheOwner);
+  Tm('--- start ---');
+  Tm('form created');
   Cmd := CmdLineGlobal;
   Scaled := False;
   try
@@ -222,6 +248,7 @@ begin
   OnCloseQuery := @FormCloseQuery;
   OnResize := @FormResizeEvt;
   Mz := TBGRABitmap.Create(1, 1);
+  Tm('before fonts');
   SansName := PickFont(['Lato', 'Segoe UI', 'Cantarell', 'Noto Sans', 'DejaVu Sans', 'Arial'], 'sans');
   { the editor core with its GUI front end; the config file is read now }
   App := TGuiApp.Create;
@@ -230,7 +257,9 @@ begin
   App.OnMenu := @CoreMenu;
   App.OnColors := @CoreColors;
   App.Answers.Assign(Cmd.Answers);
+  Tm('app created');
   App.LoadConfig;
+  Tm('config loaded');
   Dark := App.gDark;
   if Cmd.Dark then Dark := True;
   if Cmd.Light then Dark := False;
@@ -289,9 +318,12 @@ begin
   ScriptTimer.OnTimer := @ScriptTick;
   MenuOpen := -1; MenuItem := -1; MenuHover := -1; TabHover := -1; CloseHover := -1; SbDrag := -1;
   CaretOn := True;
+  Tm('controls built');
   BuildMenus;
   ApplyFont;
+  Tm('fonts picked');
   ApplyTheme;
+  Tm('theme applied');
   { start: the files on the command line, else the session of last time }
   App.vCols := 100;
   App.vRows := 30;
@@ -299,6 +331,7 @@ begin
   App.Starting := True;
   App.Start(Cmd.Files, Cmd.GotoLine);
   App.Starting := False;
+  Tm('files opened');
   if (Cmd.Files.Count = 0) and App.gSessionOn and (App.docs.Count = 1) and (App.CD.Name = '') then
     begin
     N := StrToIntDef(App.gSession.Values['count'], 0);
@@ -346,7 +379,8 @@ var
     SetLength(Defs[Mn].Items, Length(Defs[Mn].Items) + 1);
     with Defs[Mn].Items[High(Defs[Mn].Items)] do
       begin
-      Cap := ACap; Cmd := C; G := 0; Hot := AHot; Sep := False; Hint := KeyHint(App.bindMap, C);
+      if C = cmEditFile then Cap := 'Open / Edit file' else Cap := ACap;
+      Cmd := C; G := 0; Hot := AHot; Sep := False; Hint := KeyHint(App.bindMap, C);
       end;
   end;
 
@@ -1419,8 +1453,10 @@ end;
 procedure TMainForm.FormShowOnce(Sender: TObject);
 begin
   OnShow := nil;
+  Tm('shown');
   UpdateView;
   AfterKey;
+  Tm('first view');
   if Cmd.MenuN >= 0 then
     begin
     OpenMenu(Min(Cmd.MenuN, High(MenuDefs)));
