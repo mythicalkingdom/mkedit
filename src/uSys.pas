@@ -109,7 +109,7 @@ end;
 
 function SysRun(const Cmd: string): Integer;
 begin
-  Result := ExecuteProcess(GetEnvironmentVariable('COMSPEC'), '/c ' + Cmd);
+  Result := ExecuteProcess(SysUtils.GetEnvironmentVariable('COMSPEC'), '/c ' + Cmd);
 end;
 
 function SysProcessID: Integer;
