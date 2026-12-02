@@ -7,7 +7,7 @@ call build.bat
 if errorlevel 1 exit /b 1
 where iscc >nul 2>nul
 if errorlevel 1 (
-  echo iscc.exe (Inno Setup 6) was not found on the PATH.  Install it with: winget install JRSoftware.InnoSetup
+  echo iscc.exe from Inno Setup 6 was not found on the PATH.  Install it with: winget install JRSoftware.InnoSetup
   exit /b 1
 )
 iscc /DMyVersion=%VERSION% installer\mkeditg.iss
