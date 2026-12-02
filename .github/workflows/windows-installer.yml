@@ -1,9 +1,10 @@
-name: Windows installer
+name: Windows installer and Debian package
 
-# Builds mkeditg.exe with Lazarus on a Windows runner and wraps it in an Inno Setup installer.
+# Two jobs: mkeditg.exe built with Lazarus on a Windows runner and wrapped in an Inno Setup installer, and the .deb
+# (mkedit + mkeditg) built on Ubuntu.
 #   - every push to main that touches the editor or the installer: a check that it still builds (the artifact is kept 14 days)
 #   - Actions, "Windows installer", Run workflow: the same by hand
-#   - a tag such as v0.1.0: the same, and the installer is attached to a GitHub release for that tag
+#   - a tag such as v0.1.0: the same, and the installer and the .deb are attached to a GitHub release for that tag
 # The Windows build is new and has never been run by a person: if a step fails, the log says where.
 
 on:
@@ -16,6 +17,8 @@ on:
       - 'icons/**'
       - 'installer/**'
       - 'build.bat'
+      - 'Makefile'
+      - 'tools/**'
       - 'mkedit.cfg'
       - '.github/workflows/windows-installer.yml'
     tags: ['v*']
@@ -87,4 +90,44 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: installer/Output/*.exe
+          generate_release_notes: true
+
+  deb:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: GTK2 development files
+        run: sudo apt-get update && sudo apt-get install -y libgtk2.0-dev
+
+      - name: Install Lazarus and Free Pascal
+        uses: gcarreno/setup-lazarus@v3
+        with:
+          lazarus-version: stable
+          with-cache: true
+
+      - name: BGRABitmap and BGRAControls
+        run: |
+          git clone --depth 1 https://github.com/bgrabitmap/bgrabitmap "$RUNNER_TEMP/bgrabitmap"
+          git clone --depth 1 https://github.com/bgrabitmap/bgracontrols "$RUNNER_TEMP/bgracontrols"
+          lazbuild --add-package-link "$RUNNER_TEMP/bgrabitmap/bgrabitmap/bgrabitmappack.lpk"
+          lazbuild --add-package-link "$RUNNER_TEMP/bgracontrols/bgracontrols.lpk"
+
+      - name: Build the package (mkedit, mkeditg, .deb)
+        run: make deb
+
+      - name: Keep the package
+        uses: actions/upload-artifact@v4
+        with:
+          name: mkedit-deb
+          path: build/*.deb
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/*.deb
           generate_release_notes: true

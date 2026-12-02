@@ -1112,11 +1112,11 @@ begin
   if backup and FileExists(target) then begin
     bakName := ChangeFileExt(target, '.bak');
     DeleteFile(bakName);
-    if not RenameFile(target, bakName) then begin
+    if not SysRename(target, bakName) then begin
       err := 'cannot make backup ' + bakName; DeleteFile(tmpName); Exit;
     end;
   end;
-  if not RenameFile(tmpName, target) then begin
+  if not SysRename(tmpName, target) then begin
     err := 'cannot rename to ' + target; DeleteFile(tmpName); Exit;
   end;
   { the saved file becomes the source: unread and pushed-back lines are re-read from it }

@@ -12,6 +12,8 @@ function SysOpenRead(const Path: string): THandle;
 { create (or empty) a file; Mode is the Unix permission, rw opens it for reading too }
 function SysCreate(const Path: string; Mode: Integer; RW: Boolean): THandle;
 procedure SysFsync(H: THandle);
+{ rename, replacing an existing Dest; False on failure }
+function SysRename(const Src, Dest: string): Boolean;
 { give Dest the permissions of Like }
 procedure SysCopyMode(const Like, Dest: string);
 { where a symbolic link points, '' if Path is not a link }
@@ -30,6 +32,11 @@ uses BaseUnix, Unix;
 function SysOpenRead(const Path: string): THandle;
 begin
   Result := THandle(fpOpen(Path, O_RDONLY));
+end;
+
+function SysRename(const Src, Dest: string): Boolean;
+begin
+  Result := RenameFile(Src, Dest);
 end;
 
 function SysCreate(const Path: string; Mode: Integer; RW: Boolean): THandle;
@@ -85,7 +92,14 @@ uses Windows;
 
 function SysOpenRead(const Path: string): THandle;
 begin
-  Result := FileOpen(Path, fmOpenRead or fmShareDenyNone);
+  { FILE_SHARE_DELETE lets the editor rename or replace the file while it still reads from it (saving does) }
+  Result := CreateFileW(PWideChar(UnicodeString(Path)), GENERIC_READ,
+    FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE, nil, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
+end;
+
+function SysRename(const Src, Dest: string): Boolean;
+begin
+  Result := MoveFileExW(PWideChar(UnicodeString(Src)), PWideChar(UnicodeString(Dest)), MOVEFILE_REPLACE_EXISTING);
 end;
 
 function SysCreate(const Path: string; Mode: Integer; RW: Boolean): THandle;

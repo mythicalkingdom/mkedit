@@ -1,5 +1,6 @@
 program mkeditg;
 {$mode objfpc}{$H+}
+{$IFDEF MSWINDOWS}{$APPTYPE GUI}{$ENDIF}  { no console window on Windows }
 { mkeditg - the graphical mkedit (Lazarus / LCL, BGRABitmap and BGRAControls) on the mkedit editor core }
 uses
   {$IFDEF UNIX}cthreads,{$ENDIF}
