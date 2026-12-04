@@ -4,6 +4,8 @@
 #   make install      install mkedit (and mkeditg, its menu entry and icons, if `make gui` built it)   (PREFIX=/usr/local, DESTDIR for packaging)
 #   make uninstall    remove them again
 #   make deb          build a Debian package, build/mkedit_<version>_<arch>.deb (builds and includes mkeditg when Lazarus is there)
+#   make win          cross-compile build/mkeditg.exe for 64 bit Windows on Linux (tools/cross-win64.sh)
+#   make installer    that, and the Inno Setup installer under wine: installer/Output/mkeditg-<version>-setup.exe
 #   make test         behavioural tests of the terminal editor on a pty (python3 + `pip install pyte`)
 #   make test-gui     behavioural tests of the GUI editor on a nested X server (Xephyr)
 #   make doctest      randomized test of the sliding buffer and undo log (no terminal needed)
@@ -56,6 +58,14 @@ deb: $(BIN)
 	@$(MAKE) gui || echo "mkeditg could not be built (Lazarus with BGRABitmap and BGRAControls is needed): packaging without it"
 	tools/mkdeb.sh
 
+# Windows, cross-compiled on Linux (see tools/cross-win64.sh): build/mkeditg.exe (win) and the Inno Setup installer,
+# built under wine (installer)
+win:
+	tools/cross-win64.sh
+
+installer:
+	tools/cross-win64.sh installer
+
 # Engine stress test (no terminal needed)
 doctest: $(SOURCES)
 	@mkdir -p $(BUILD)
@@ -73,4 +83,4 @@ test-gui:
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: mkedit gui install uninstall deb doctest test test-gui clean
+.PHONY: mkedit gui win installer install uninstall deb doctest test test-gui clean

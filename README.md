@@ -7,6 +7,7 @@ keeps a **sliding 64K window** of a file in memory, so files of any size can be 
 
     make                              # needs fpc 3.2+; produces build/mkedit (the terminal editor)
     make gui                          # mkeditg, the GUI editor (needs Lazarus, see gui/README.md)
+    make installer                    # mkeditg.exe for 64 bit Windows, cross-compiled, and its Inno Setup installer (under wine; see installer/README.md)
     make install PREFIX=$HOME/.local  # ~/.local/bin/mkedit
     make doctest                      # stress test of the sliding buffer (no terminal needed)
     make test                         # behavioural tests on a pty (python3 + `pip install pyte`)

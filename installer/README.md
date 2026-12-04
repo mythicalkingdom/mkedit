@@ -14,13 +14,28 @@ user by default (no administrator needed). Settings (`%APPDATA%\mkedit\mkedit.cf
 
 The installer is unsigned, so Windows SmartScreen may warn on first run ("More info", "Run anyway").
 
+## Building it on Linux (cross compiler and wine)
+
+`make installer` (or `tools/cross-win64.sh installer`) cross-compiles `build/mkeditg.exe` with a Free Pascal cross compiler
+(fpcupdeluxe) and runs Inno Setup under wine, giving `installer/Output/mkeditg-<version>-setup.exe` in about 10 seconds.
+`make win` builds only the exe. The terminal editor `mkedit` is Unix only and is not part of the Windows build. See the
+headers of `tools/cross-win64.sh` and `tools/lazbuild-win64.sh` for what they need (the same set-up as mklist: the
+cross compiler, mingw-w64 binutils, Lazarus sources, the BGRA packages, wine with Inno Setup); the first run builds the
+Windows units into `~/.local/share/fpc-win64`, shared by all projects. The exe built this way starts and saves a file
+under wine.
+
 ## Building it on GitHub
 
-`.github/workflows/windows-installer.yml` does all of the above on a Windows runner (Lazarus from `setup-lazarus`,
-BGRABitmap and BGRAControls cloned, Inno Setup from Chocolatey): on a push to main that touches the editor or the
-installer, from the Actions tab (*Windows installer*, *Run workflow*), and when a tag `vX.Y.Z` is pushed, which also attaches
-the installer to a release. The tag must equal `VERSION` in `src/uApp.pas` (`v0.1.0` for `0.1.0`), otherwise the run
-stops. The installer is kept as a build artifact for 14 days.
+`.github/workflows/windows-installer.yml` builds the installer on a Windows runner (Lazarus from `setup-lazarus`, BGRABitmap and
+BGRAControls cloned, Inno Setup from Chocolatey) and the `.deb` on Ubuntu, on a push to main that touches the editor or the
+installer and from the Actions tab (*Run workflow*). It is a check that both still build; the files are kept as build
+artifacts for 14 days. Releases are made with `tools/release.sh` (below), not by the workflow.
+
+## Releasing
+
+Bump `VERSION` in `src/uApp.pas`, commit and push, then `tools/release.sh -n` (build only) or `tools/release.sh`: it builds the
+`.deb` and, with the cross compiler and wine, the installer, tags `v<VERSION>`, pushes the tag and creates the GitHub release with
+both files attached.
 
 **None of the Windows build has been tried**: the editor core has Windows branches (`src\uSys.pas`, the config
 folder) that have not been compiled or run, and neither has this script. Test it, for example in Windows Sandbox:
