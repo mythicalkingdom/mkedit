@@ -34,6 +34,7 @@ type
     function AskKey(const text, valid: string): Char; override;
     function PickFile(const spec: string; out res: string): Boolean; override;
     procedure ShowHelp; override;
+    procedure FindCommand(const first: string); override;
     procedure RunMenu(startIdx: Integer); override;
     procedure ShowColors; override;
     procedure Refresh; override;

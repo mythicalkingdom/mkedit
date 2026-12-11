@@ -246,6 +246,7 @@ var
   oy: Integer;
   k: TKey;
   t, keys, path: string;
+  typed: string;
   c: TCmd;
 
   procedure Section(const title: string; const rows: array of string; x, y0, w: Integer);
@@ -298,6 +299,7 @@ var
   end;
 
 begin
+  typed := '';
   W2 := ScrW;
   H2 := ScrH;
   if W2 >= 96 then oh := OVERVIEW_H else oh := 0;
@@ -339,7 +341,7 @@ begin
         end;
       end;
       ScrFill(0, H2 - 1, W2, 32, 0, 7);
-      ScrPutsN(1, H2 - 1, 'Up/Down PgUp/PgDn Home/End scroll   Esc = menus   any other key = back', W2 - 2, 0, 7);
+      ScrPutsN(1, H2 - 1, 'Up/Down PgUp/PgDn Home/End scroll   type = find a command   Esc = menus   other key = back', W2 - 2, 0, 7);
       ScrHideCursor;
       ScrFlush;
       k := GetKey;
@@ -351,6 +353,7 @@ begin
         kcHome: top := 0;
         kcEnd: top := total;
         kcNone: ;
+        kcChar: if (k.mods = []) and (k.ch <> ' ') then begin typed := k.ch; Break; end else Break;
       else
         Break;
       end;
@@ -358,7 +361,121 @@ begin
   finally
     lines.Free;
   end;
-  if k.code = kcEsc then RunMenu(-1);
+  if typed <> '' then FindCommand(typed)
+  else if k.code = kcEsc then RunMenu(-1);
+end;
+
+{ The command finder: every command with its keys and menu path; typed words narrow the list (all words must
+  appear), Up / Down / PgUp / PgDn move, Enter runs the command, Esc leaves. }
+procedure TTermApp.FindCommand(const first: string);
+var
+  names: array of TCmd;
+  lines: TStringList;
+  shown: array of Integer;
+  filt, hay, w: string;
+  ci, i, n, sel, top, vis, y, W2, H2, p: Integer;
+  c: TCmd;
+  k: TKey;
+  keys, path: string;
+  go: TCmd;
+  ok: Boolean;
+
+  procedure Refilter;
+  var
+    j: Integer;
+    ws: TStringList;
+    q: Integer;
+  begin
+    ws := TStringList.Create;
+    try
+      ws.Delimiter := ' ';
+      ws.StrictDelimiter := True;
+      ws.DelimitedText := LowerCase(filt);
+      n := 0;
+      SetLength(shown, Length(names));
+      for j := 0 to High(names) do begin
+        hay := LowerCase(lines[j]);
+        ok := True;
+        for q := 0 to ws.Count - 1 do
+          if (ws[q] <> '') and (Pos(ws[q], hay) = 0) then begin ok := False; Break; end;
+        if ok then begin shown[n] := j; Inc(n); end;
+      end;
+    finally
+      ws.Free;
+    end;
+    if sel >= n then sel := n - 1;
+    if sel < 0 then sel := 0;
+  end;
+
+begin
+  lines := TStringList.Create;
+  try
+    for ci := 0 to High(HelpCats) do
+      for c := HelpCats[ci].first to HelpCats[ci].last do begin
+        keys := KeysFor(bindMap, c);
+        path := MenuPathFor(c);
+        SetLength(names, Length(names) + 1);
+        names[High(names)] := c;
+        lines.Add(Format('%-20s', [CmdNames[c]]) + Format('%-34s', [keys]) + path);
+      end;
+    filt := first;
+    sel := 0; top := 0;
+    go := cmNone;
+    Refilter;
+    repeat
+      W2 := ScrW; H2 := ScrH;
+      vis := H2 - 4;
+      if sel < top then top := sel;
+      if sel >= top + vis then top := sel - vis + 1;
+      ScrClear(7, 1);
+      ScrBox(0, 0, W2, H2 - 1, 15, 1, False);
+      ScrPutsN(2, 0, ' Find a command ', 20, 15, 1);
+      ScrPutsN(2, 1, 'Find: ' + filt, W2 - 4, 14, 1);
+      ScrFill(1, 2, W2 - 2, 196, 11, 1);
+      for i := 0 to vis - 1 do begin
+        if top + i >= n then Break;
+        p := shown[top + i];
+        y := 3 + i;
+        if top + i = sel then ScrFill(1, y, W2 - 2, 32, 0, 3);
+        if top + i = sel then begin
+          ScrPutsN(2, y, Copy(lines[p], 1, 20), 20, 0, 3);
+          ScrPutsN(22, y, Copy(lines[p], 21, 34), 34, 0, 3);
+          ScrPutsN(56, y, Copy(lines[p], 55, MaxInt), W2 - 58, 0, 3);
+        end else begin
+          ScrPutsN(2, y, Copy(lines[p], 1, 20), 20, 7, 1);
+          ScrPutsN(22, y, Copy(lines[p], 21, 34), 34, 14, 1);
+          ScrPutsN(56, y, Copy(lines[p], 55, MaxInt), W2 - 58, 11, 1);
+        end;
+      end;
+      if n = 0 then ScrPutsN(2, 3, 'no command matches', W2 - 4, 12, 1);
+      ScrFill(0, H2 - 1, W2, 32, 0, 7);
+      ScrPutsN(1, H2 - 1, 'Type to filter   Up/Down PgUp/PgDn   Enter = go   Esc = clear, then close', W2 - 2, 0, 7);
+      ScrCursor(Min(W2 - 2, 8 + Utf8Len(filt)), 1, False);
+      ScrFlush;
+      k := GetKey;
+      case k.code of
+        kcUp: if sel > 0 then Dec(sel);
+        kcDown: if sel < n - 1 then Inc(sel);
+        kcPgUp: begin Dec(sel, vis - 1); if sel < 0 then sel := 0; end;
+        kcPgDn: begin Inc(sel, vis - 1); if sel > n - 1 then sel := n - 1; if sel < 0 then sel := 0; end;
+        kcHome: sel := 0;
+        kcEnd: sel := Max(0, n - 1);
+        kcEnter: begin if n > 0 then go := names[shown[sel]]; Break; end;
+        kcEsc: begin if filt <> '' then begin filt := ''; Refilter; end else Break; end;
+        kcBack: if filt <> '' then begin
+          p := Length(filt);
+          while (p > 1) and ((Ord(filt[p]) and $C0) = $80) do Dec(p);
+          SetLength(filt, p - 1);
+          sel := 0; Refilter;
+        end;
+        kcChar: if (k.mods = []) and (k.ch <> '') then begin filt := filt + k.ch; sel := 0; Refilter; end;
+        kcNone: ;
+      end;
+    until False;
+  finally
+    lines.Free;
+  end;
+  if go <> cmNone then Execute(go);
 end;
 
 { ===================================================================== menus }
@@ -366,7 +483,7 @@ end;
 { startIdx: index of the pull-down to open, or -1 to begin with the bar only }
 procedure TTermApp.RunMenu(startIdx: Integer);
 var
-  sel, item, i, x, y, w, mw, wmax, kw: Integer;
+  sel, item, i, j, x, y, w, mw, wmax, kw: Integer;
   open: Boolean;
   k: TKey;
   chosen: TCmd;
@@ -405,7 +522,8 @@ begin
       if i = sel then ScrPutsN(mx[i] - 1, 0, t, ScrW, cMenuSelFg, cMenuSelBg)
       else begin
         ScrPutsN(mx[i] - 1, 0, t, ScrW, cMenuFg, cMenuBg);
-        ScrAttr(mx[i], 0, 1, cHotFg, cMenuBg);
+        j := Pos(LowerCase(Menus[i].hot), LowerCase(Menus[i].title));
+        if j > 0 then ScrAttr(mx[i] + j - 1, 0, 1, cHotFg, cMenuBg);
       end;
     end;
     if open then begin
@@ -464,6 +582,12 @@ begin
                 chosen := Menus[sel].items[i].cmd;
                 Break;
               end;
+            if chosen = cmNone then
+              for i := 0 to High(Menus[sel].aliases) do
+                if UpCase(Menus[sel].aliases[i].hot) = c then begin
+                  chosen := Menus[sel].aliases[i].cmd;
+                  Break;
+                end;
             if chosen <> cmNone then Break;
           end else
             for i := 0 to nvis - 1 do

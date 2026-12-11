@@ -63,7 +63,7 @@ The QEdit help screen's keys are all there (`@` = Alt, `^` = Ctrl, `#` = Shift):
 | windows | `^OH` split, `^ON/^OP` next/previous, `^OG/^OS` grow/shrink (arrow keys, any other key ends), `^OZ` zoom, `^OC` close, `^OO` one |
 | search | `^QF` find, `^QA` find and replace (`Y/N/O/G/Q`), `^L` repeat, `@F3` match bracket; options `I` ignore case, `W` words, `B` backward, `N` no ask |
 | modes | `Ins`, `^QI` auto indent, `^OW` word wrap, `^OR` right margin, `#F1` box drawing, `^QT` smart tabs, `@V` tab expansion, `@I` tabs out; `Esc O E` enter matching |
-| menus | `Esc`, then the capital letter of the menu and of the item (`Esc F S` saves); `@F`, `@P` open File and Print directly, `@Q` the Quit menu (not in the bar: its letters are X, Q, S, U) |
+| menus | `Esc`, then the letter of the menu and of the item (`Esc F S` saves): File, Edit, Select (`L`), Search, Go, Tools, Window, Options, Help. `@F` opens File, `@P` and `@Q` the Print and Quit menus of QEdit (not in the bar). The old QEdit letters still work in the new menus. `F1` is help; typing there (or Help, Find a command) lists every command: type words to narrow it, `Enter` runs it |
 
 Keys borrowed from the Unix editor **JOE** where mkedit had none: `^K L` goto line, `^K U` beginning of
 file, `^K -` previous position, `^K M` move block, `^K O/G/T/I` split/grow/shrink/zoom window, `^K A` center
@@ -95,7 +95,7 @@ Things a terminal cannot do, and what replaces them: **Ctrl-M is Enter**, so mac
 "Alt sends Escape" turned on. Shift/Ctrl/Alt with F-keys and arrows use xterm sequences.
 
 Macros are keystrokes: `F12`, press the key to assign (an unassigned key; Enter = scrap), type the
-keys, `F12` again. `Esc M W` / `Esc M R` save and load macro files (plain text).
+keys, `F12` again. Macro files (plain text) are saved and loaded with the command finder: `F1`, type `macrowrite` or `macroread`, `Enter`.
 
 ## Configuration
 

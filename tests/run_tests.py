@@ -490,17 +490,37 @@ def menu_bar_has_no_quit_menu_and_file_holds_open_and_exit(env):
     env.write("a.txt", "x\n")
     s = env.start("a.txt", cols=100)
     s.send(ESC, 0.3)
-    assert "File" in s.row(0) and "Quit" not in s.row(0), s.row(0)
+    assert "File" in s.row(0) and "Go" in s.row(0) and "Quit" not in s.row(0), s.row(0)
     s.send("f", 0.3)
     t = s.text()
-    for want in ("Open / Edit file", "Exit the editor (asks", "Save all files", "New file"):
+    for want in ("Open / Edit file", "Exit editor", "Save all files", "New file", "Save as", "Print file", "Close file"):
         assert want in t, (want, t)
-    for gone in ("Kill file", "Change filename", "Dos command"):
+    for gone in ("Kill file", "Change filename", "Dos command", "discarding"):
         assert gone not in t, (gone, t)
     s.send(ESC, 0.3); s.send(ESC, 0.3)
     s.send(ESC, 0.3); s.send("e", 0.3)
     t = s.text()
-    assert t.index("Copy") < t.index("Paste") < t.index("Add line"), t
+    assert t.index("Copy") < t.index("Paste") < t.index("Insert line"), t
+
+@test
+def old_menu_letters_still_work_as_aliases(env):
+    env.write("a.txt", "a\n")
+    env.write("b.txt", "b\n")
+    s = env.start("a.txt", "b.txt")
+    s.send("Q", 0.2)
+    s.send(ESC, 0.3); s.send("f", 0.3); s.send("u", 0.4)     # File, then U: no line in the menu any more
+    eq(read(env, "a.txt"), "a\n")
+    assert "b.txt" in s.text() and "a.txt" not in s.text(), s.text()
+
+@test
+def find_a_command_filters_and_runs(env):
+    env.write("a.txt", "a\nb\nc\n")
+    s = env.start("a.txt")
+    s.send(F1, 0.3); s.send("goto line", 0.3)
+    t = s.text()
+    assert "GotoLine" in t and "CursorUp" not in t, t
+    s.send("\r", 0.3); s.send("2\r", 0.4)
+    eq(s.line_no(), 2)
 
 @test
 def global_exit_two_files(env):
@@ -570,7 +590,7 @@ def menu_save(env):
     s = env.start("a.txt")
     s.send("Q", 0.2)
     s.send(ESC, 0.3)
-    assert "File" in s.row(0) and "Block" in s.row(0), s.row(0)
+    assert "File" in s.row(0) and "Select" in s.row(0), s.row(0)
     s.send("f", 0.3)
     assert "Save file" in s.text(), s.text()
     s.send("s", 0.4)
@@ -977,13 +997,13 @@ def macro_file_write_and_read(env):
     s.send(F12, 0.3); s.send("\x1b[18;3~", 0.3)
     s.send("#", 0.1); s.send(HOME, 0.1); s.send(DOWN, 0.1)
     s.send(F12, 0.3)
-    s.send(ESC, 0.3); s.send("m", 0.2); s.send("w", 0.3)
+    s.send(F1, 0.3); s.send("macrowrite", 0.3); s.send("\r", 0.3)
     s.send("m.mac\r", 0.4)
     assert os.path.exists(env.path("m.mac"))
     s.send(ctrl("k") + "q", 0.3); s.send("y", 0.3)
     env.write("b.txt", "1\n2\n")
     s2 = env.start("b.txt")
-    s2.send(ESC, 0.3); s2.send("m", 0.2); s2.send("r", 0.3)
+    s2.send(F1, 0.3); s2.send("macroread", 0.3); s2.send("\r", 0.3)
     s2.send("m.mac\r", 0.4)
     s2.send("\x1b[18;3~", 0.3)
     s2.send(SAVE, 0.4)
@@ -1042,9 +1062,9 @@ def print_all_with_margin_and_pages(env):
     os.chmod(script, 0o755)
     env.write("a.txt", "one\ntwo\nthree\n")
     s = env.start("a.txt", env={"MKEDIT_PRINT": script})
-    s.send(ESC, 0.3); s.send("p", 0.3); s.send("l", 0.3); s.send("3\r", 0.3)
-    s.send(ESC, 0.3); s.send("p", 0.3); s.send("p", 0.3); s.send("2\r", 0.3)
-    s.send(ESC, 0.3); s.send("p", 0.3); s.send("a", 0.8)
+    s.send("\x1bp", 0.3); s.send("l", 0.3); s.send("3\r", 0.3)
+    s.send("\x1bp", 0.3); s.send("p", 0.3); s.send("2\r", 0.3)
+    s.send("\x1bp", 0.3); s.send("a", 0.8)
     eq(read(env, "printed.txt"), "   one\n   two\n\x0c   three\n")
 
 @test
@@ -1575,7 +1595,7 @@ def sample_config_fully_uncommented_gives_joe_keys(env):
 # ------------------------------------------------------------------ added for the GUI split of the core
 @test
 def select_all_then_delete_block(env):
-    s, t = edit(env, "a\nb\nc\n", ESC, "b", "x", alt("g"))
+    s, t = edit(env, "a\nb\nc\n", ESC, "l", "x", alt("g"))
     eq(t, "\n")
 
 @test

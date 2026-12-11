@@ -25,6 +25,11 @@ begin
   Result := 0;
 end;
 
+procedure TApp.FindCommand(const first: string);
+begin
+  Msg('Find a command is only in the terminal editor; F1 lists the commands');
+end;
+
 procedure TApp.Execute(cmd: TCmd);
 var
   v: Integer;
@@ -199,6 +204,7 @@ begin
     { --- other --- }
     cmColors: ShowColors;
     cmQuickHelp: ShowHelp;
+    cmFindCommand: FindCommand('');
     cmMainMenu: RunMenu(-1);
     cmMenuFile: RunMenu(MenuIdx('F'));
     cmMenuPrint: RunMenu(MenuIdx('P'));

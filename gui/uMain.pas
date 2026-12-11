@@ -53,7 +53,7 @@ type
     LineH, GutterW, SbW: Integer;
     { menus }
     MenuDefs: array of TMenuDef;
-    NVis: Integer;      { the menus shown in the bar: MenuDefs has one more, the hidden Quit menu that only Alt+Q opens }
+    NVis: Integer;      { the menus shown in the bar: MenuDefs has more: the hidden Quit and Print menus that only Alt+Q and Alt+P open }
     MenuRects: array of TRect;
     MenuActive: Boolean;
     MenuOpen, MenuItem, MenuHover: Integer;
@@ -364,7 +364,6 @@ end;
 procedure TMainForm.BuildMenus;
 var
   M, I, Q: Integer;
-  QuitDef: TMenuDef;
   Defs: array of TMenuDef;
 
   function NewMenu(const ATitle: String; AHot: Char): Integer;
@@ -398,6 +397,7 @@ begin
   SetLength(Defs, 0);
   { the menus of uDefs (shared with the terminal program); the hidden Quit menu is moved to the end below }
   for M := 0 to High(uDefs.Menus) do
+    if (not uDefs.Menus[M].noGui) and (not uDefs.Menus[M].hidden) then
     begin
     Q := NewMenu(uDefs.Menus[M].title, uDefs.Menus[M].hot);
     for I := 0 to High(uDefs.Menus[M].items) do
@@ -418,17 +418,15 @@ begin
   Q := NewMenu('Help', 'H');
   AddG(Q, 'Keys and commands', 'F1', gKeys);
   AddG(Q, 'About mkeditg', '', gAbout);
-  { Quit last, hidden from the bar: Alt+Q still opens it, so its letters (X, Q, S, U) keep working }
-  for I := 0 to High(Defs) do
-    if Defs[I].Title = 'Quit' then
-      begin
-      QuitDef := Defs[I];
-      Delete(Defs, I, 1);
-      SetLength(Defs, Length(Defs) + 1);
-      Defs[High(Defs)] := QuitDef;
-      Break;
-      end;
-  NVis := Length(Defs) - 1;
+  NVis := Length(Defs);
+  { the hidden menus last, not in the bar: Alt+Q and Alt+P still open them, so their letters keep working }
+  for M := 0 to High(uDefs.Menus) do
+    if uDefs.Menus[M].hidden and (not uDefs.Menus[M].noGui) then
+    begin
+    Q := NewMenu(uDefs.Menus[M].title, uDefs.Menus[M].hot);
+    for I := 0 to High(uDefs.Menus[M].items) do
+      AddCmd(Q, uDefs.Menus[M].items[I].text, uDefs.Menus[M].items[I].cmd, uDefs.Menus[M].items[I].hot);
+    end;
   SetLength(MenuDefs, Length(Defs));
   for I := 0 to High(Defs) do MenuDefs[I] := Defs[I];
   SetLength(MenuRects, Length(MenuDefs));

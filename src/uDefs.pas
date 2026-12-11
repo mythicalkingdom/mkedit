@@ -43,7 +43,7 @@ type
     cmToggleSmartTabs, cmToggleTabsExpand, cmToggleTabsOut, cmToggleWordwrap,
     { other }
     cmDos, cmMainMenu, cmCurrentFilename, cmColors, cmInsertDate, cmInsertTime, cmMatch, cmQuickHelp, cmSetRmargin, cmShell,
-    cmUndoCursorline, cmWrapPara, cmCenterLine, cmFilterBlock, cmNotModified,
+    cmUndoCursorline, cmWrapPara, cmCenterLine, cmFilterBlock, cmNotModified, cmFindCommand,
     { open a particular pull-down menu directly (Alt-F, Alt-Q, Alt-P) }
     cmMenuFile, cmMenuQuit, cmMenuPrint,
     { programmer tools (after JOE) }
@@ -74,7 +74,7 @@ const
     'ToggleBakups', 'ToggleBoxDraw', 'ToggleEnterMatching', 'ToggleIndent', 'ToggleInsert',
     'ToggleSmartTabs', 'ToggleTabsExpand', 'ToggleTabsOut', 'ToggleWordwrap',
     'Dos', 'MainMenu', 'CurrentFilename', 'Colors', 'InsertDate', 'InsertTime', 'Match', 'QuickHelp', 'SetRmargin', 'Shell',
-    'UndoCursorline', 'WrapPara', 'CenterLine', 'FilterBlock', 'NotModified',
+    'UndoCursorline', 'WrapPara', 'CenterLine', 'FilterBlock', 'NotModified', 'FindCommand',
     'MenuFile', 'MenuQuit', 'MenuPrint',
     'Compile', 'GrepFind', 'NextError', 'PrevError', 'Tag'
   );
@@ -94,7 +94,9 @@ type
     title: string;
     hot: Char;
     hidden: Boolean;      { not in the menu bar: only its own key (Alt+Q for Quit) opens it }
+    noGui: Boolean;       { the graphical editor has its own menu of this name }
     items: array of TMenuItem;
+    aliases: array of TMenuItem;   { letters that choose a command without a line in the menu: the letters of the menus of QEdit and of earlier versions }
   end;
 
 var
@@ -343,12 +345,25 @@ begin
   Result := cmNone;
 end;
 
-procedure AddMenu(const title, hot: string; hidden: Boolean = False);
+procedure AddMenu(const title, hot: string; hidden: Boolean = False; noGui: Boolean = False);
 begin
   SetLength(Menus, Length(Menus) + 1);
   Menus[High(Menus)].title := title;
   Menus[High(Menus)].hot := hot[1];
   Menus[High(Menus)].hidden := hidden;
+  Menus[High(Menus)].noGui := noGui;
+end;
+
+{ a letter for a command that has no line in this menu }
+procedure AddAlias(const AHot: string; c: TCmd);
+var
+  m: Integer;
+begin
+  m := High(Menus);
+  SetLength(Menus[m].aliases, Length(Menus[m].aliases) + 1);
+  with Menus[m].aliases[High(Menus[m].aliases)] do begin
+    hot := AHot[1]; text := ''; cmd := c;
+  end;
 end;
 
 procedure AddItem(const AHot, AText: string; c: TCmd);
@@ -363,112 +378,129 @@ begin
 end;
 
 initialization
-  { File holds what QEdit split over File and Quit: file operations first, then closing and leaving. The commands
-    that are not listed (Change filename, Kill file, Shell, Dos command) keep their keys. }
+  { The menus are for finding things (see docs/MENUS.md); the keys and the old Alt+letter menus still work. Letters that
+    chose an item of a QEdit or 0.1.5 menu keep choosing it: where the item has no line any more it is an alias. }
   AddMenu('File', 'F');
   AddItem('T', 'New file', cmNewFile);
   AddItem('L', 'Open / Edit file', cmEditFile);
   AddItem('S', 'Save file', cmSaveFile);
+  AddItem('C', 'Save as', cmChangeFilename);
   AddItem('A', 'Save all files', cmGSave);
+  AddItem('I', 'Print file', cmPrintAll);
+  AddItem('K', 'Print block', cmPrintBlock);
+  AddItem('E', 'Close file', cmExit);
   AddItem('F', 'Save and close file', cmFile);
-  AddItem('N', 'Next file', cmNextFile);
-  AddItem('P', 'Prev file', cmPrevFile);
-  AddItem('M', 'Mark file unmodified', cmNotModified);
-  AddItem('E', 'Close file (asks to save)', cmExit);
-  AddItem('Q', 'Close file, discarding changes (warns)', cmPQuit);
-  AddItem('U', 'Close file without saving or asking', cmQuit);
-  AddItem('G', 'Save all files and exit', cmGFile);
-  AddItem('X', 'Exit the editor (asks to save changes)', cmGExit);
-  AddItem('W', 'Exit the editor (warns about changes)', cmGPQuit);
-  AddMenu('Block', 'B');
+  AddItem('X', 'Exit editor', cmGExit);
+  AddAlias('N', cmNextFile);
+  AddAlias('P', cmPrevFile);
+  AddAlias('M', cmNotModified);
+  AddAlias('Q', cmPQuit);
+  AddAlias('U', cmQuit);
+  AddAlias('G', cmGFile);
+  AddAlias('W', cmGPQuit);
+  AddMenu('Edit', 'E');
+  AddItem('Z', 'Undo', cmUndo);
+  AddItem('R', 'Redo', cmRedo);
+  AddItem('Y', 'Copy', cmCopy);
+  AddItem('V', 'Paste', cmPaste);
+  AddItem('O', 'Paste over', cmPasteOver);
+  AddItem('I', 'Insert line', cmInsertLine);
+  AddItem('D', 'Delete line', cmDelLine);
+  AddItem('E', 'Delete to end of line', cmDelToEol);
+  AddItem('P', 'Duplicate line', cmDupLine);
+  AddItem('J', 'Join line', cmJoinLine);
+  AddItem('S', 'Split line', cmSplitLine);
+  AddItem('U', 'Unkill (restore deleted line)', cmUnKill);
+  AddItem('W', 'Wrap paragraph', cmWrapPara);
+  AddAlias('A', cmAddLine);
+  AddAlias('L', cmUndoCursorline);
+  AddAlias('T', cmInsertDate);
+  AddAlias('N', cmCurrentFilename);
+  AddAlias('C', cmCenterLine);
+  AddMenu('Select', 'L');
+  AddItem('X', 'Select all', cmSelectAll);
   AddItem('B', 'Mark block begin', cmMarkBlockBegin);
   AddItem('E', 'Mark block end', cmMarkBlockEnd);
-  AddItem('L', 'Mark line', cmMarkLine);
-  AddItem('A', 'Drop anchor', cmDropAnchor);
-  AddItem('K', 'Mark column', cmMarkColumn);
+  AddItem('L', 'Mark lines', cmMarkLine);
+  AddItem('K', 'Mark rectangle (column block)', cmMarkColumn);
   AddItem('U', 'Unmark block', cmUnmarkBlock);
   AddItem('C', 'Copy block', cmCopyBlock);
   AddItem('M', 'Move block', cmMoveBlock);
   AddItem('D', 'Delete block', cmDeleteBlock);
-  AddItem('Y', 'Copy to scrap', cmCopy);
-  AddItem('T', 'Cut to scrap', cmCut);
-  AddItem('P', 'Paste scrap', cmPaste);
-  AddItem('O', 'Paste over', cmPasteOver);
-  AddItem('S', 'Store scratch buffer', cmStoreScrbuff);
-  AddItem('G', 'Get scratch buffer', cmGetScrbuff);
-  AddItem('F', 'Filter through command', cmFilterBlock);
-  AddItem('X', 'Select all', cmSelectAll);
-  AddItem('R', 'Read block', cmReadBlock);
-  AddItem('W', 'Write block', cmWriteBlock);
-  AddMenu('Edit', 'E');
-  AddItem('Y', 'Copy', cmCopy);
-  AddItem('V', 'Paste', cmPaste);
-  AddItem('A', 'Add line', cmAddLine);
-  AddItem('I', 'Insert line', cmInsertLine);
-  AddItem('D', 'Delete line', cmDelLine);
-  AddItem('E', 'Delete to end of line', cmDelToEol);
-  AddItem('J', 'Join line', cmJoinLine);
-  AddItem('S', 'Split line', cmSplitLine);
-  AddItem('U', 'Unkill', cmUnKill);
-  AddItem('P', 'Duplicate line', cmDupLine);
-  AddItem('L', 'Undo cursor line', cmUndoCursorline);
-  AddItem('W', 'Wrap paragraph', cmWrapPara);
-  AddItem('T', 'Insert date and time', cmInsertDate);
-  AddItem('N', 'Insert file name', cmCurrentFilename);
-  AddItem('C', 'Center line', cmCenterLine);
-  AddItem('Z', 'Undo', cmUndo);
-  AddItem('R', 'Redo', cmRedo);
+  AddItem('R', 'Read block from file', cmReadBlock);
+  AddItem('W', 'Write block to file', cmWriteBlock);
+  AddAlias('A', cmDropAnchor);
+  AddAlias('Y', cmCopy);
+  AddAlias('T', cmCut);
+  AddAlias('P', cmPaste);
+  AddAlias('O', cmPasteOver);
+  AddAlias('S', cmStoreScrbuff);
+  AddAlias('G', cmGetScrbuff);
+  AddAlias('F', cmFilterBlock);
   AddMenu('Search', 'S');
   AddItem('F', 'Find', cmFind);
   AddItem('R', 'Find and replace', cmFindReplace);
   AddItem('A', 'Repeat find', cmRepeatFind);
   AddItem('M', 'Match bracket', cmMatch);
-  AddMenu('Window', 'W');
-  AddItem('S', 'Split window', cmHorizontalWindow);
-  AddItem('N', 'Next window', cmNextWindow);
-  AddItem('P', 'Prev window', cmPrevWindow);
-  AddItem('C', 'Close window', cmCloseWindow);
-  AddItem('O', 'One window', cmOneWindow);
-  AddItem('Z', 'Zoom window', cmZoomWindow);
-  AddItem('G', 'Grow window', cmGrowWindow);
-  AddItem('R', 'Shrink window', cmShrinkWindow);
-  AddMenu('Options', 'O');
-  AddItem('I', 'Insert mode', cmToggleInsert);
-  AddItem('A', 'Auto indent', cmToggleIndent);
-  AddItem('W', 'Word wrap', cmToggleWordwrap);
-  AddItem('R', 'Right margin', cmSetRmargin);
-  AddItem('B', 'Backup files', cmToggleBakups);
-  AddItem('E', 'Enter matching', cmToggleEnterMatching);
-  AddItem('D', 'Box drawing', cmToggleBoxDraw);
-  AddItem('S', 'Smart tabs', cmToggleSmartTabs);
-  AddItem('T', 'Tab expansion', cmToggleTabsExpand);
-  AddItem('U', 'Tabs out', cmToggleTabsOut);
-  AddItem('P', 'Physical tab width', cmSetPtabwidth);
-  AddItem('C', 'C tab width', cmSetCtabwidth);
-  AddItem('L', 'Colors', cmColors);
-  AddItem('H', 'Help', cmQuickHelp);
-  AddMenu('Macro', 'M');
-  AddItem('M', 'Record macro', cmMacroRecord);
-  AddItem('X', 'Execute scrap macro', cmExecuteScrap);
-  AddItem('R', 'Read macro file', cmMacroRead);
-  AddItem('W', 'Write macro file', cmMacroWrite);
-  AddMenu('Print', 'P');
-  AddItem('A', 'Print all', cmPrintAll);
-  AddItem('B', 'Print block', cmPrintBlock);
-  AddItem('F', 'Form feed', cmPrintEject);
-  AddItem('L', 'Left margin', cmSetPrintLeftMargin);
-  AddItem('P', 'Page size', cmSetPrintPageSize);
+  AddMenu('Go', 'G');
+  AddItem('G', 'Go to line', cmGotoLine);
+  AddItem('T', 'Top of file', cmBegFile);
+  AddItem('E', 'End of file', cmEndFile);
+  AddItem('B', 'Start of block', cmGotoBlockBeg);
+  AddItem('K', 'End of block', cmGotoBlockEnd);
+  AddItem('P', 'Back to the previous position', cmPrevPosition);
+  AddItem('A', 'Drop anchor', cmDropAnchor);
+  AddItem('N', 'Next file', cmNextFile);
+  AddItem('V', 'Previous file', cmPrevFile);
   AddMenu('Tools', 'T');
   AddItem('C', 'Compile / build', cmCompile);
   AddItem('G', 'Grep in files', cmGrepFind);
   AddItem('N', 'Next error', cmNextError);
   AddItem('P', 'Previous error', cmPrevError);
   AddItem('T', 'Tag lookup (ctags)', cmTag);
-  { not in the bar: Alt+Q opens it, so its letters (X, Q, S, U) keep working }
+  AddItem('F', 'Filter block through a command', cmFilterBlock);
+  AddItem('D', 'Run a command', cmDos);
+  AddItem('S', 'Shell', cmShell);
+  AddItem('M', 'Record macro', cmMacroRecord);
+  AddItem('X', 'Run the macro', cmExecuteScrap);
+  AddMenu('Window', 'W');
+  AddItem('S', 'Split window', cmHorizontalWindow);
+  AddItem('N', 'Next window', cmNextWindow);
+  AddItem('P', 'Prev window', cmPrevWindow);
+  AddItem('Z', 'Zoom window', cmZoomWindow);
+  AddItem('C', 'Close window', cmCloseWindow);
+  AddItem('O', 'One window', cmOneWindow);
+  AddAlias('G', cmGrowWindow);
+  AddAlias('R', cmShrinkWindow);
+  AddMenu('Options', 'O');
+  AddItem('I', 'Insert mode', cmToggleInsert);
+  AddItem('A', 'Auto indent', cmToggleIndent);
+  AddItem('W', 'Word wrap', cmToggleWordwrap);
+  AddItem('B', 'Backup files', cmToggleBakups);
+  AddItem('S', 'Smart tabs', cmToggleSmartTabs);
+  AddItem('T', 'Tab expansion', cmToggleTabsExpand);
+  AddItem('R', 'Right margin', cmSetRmargin);
+  AddItem('L', 'Colors', cmColors);
+  AddAlias('E', cmToggleEnterMatching);
+  AddAlias('D', cmToggleBoxDraw);
+  AddAlias('U', cmToggleTabsOut);
+  AddAlias('P', cmSetPtabwidth);
+  AddAlias('C', cmSetCtabwidth);
+  AddAlias('H', cmQuickHelp);
+  AddMenu('Help', 'H', False, True);
+  AddItem('K', 'Keys and commands', cmQuickHelp);
+  AddItem('F', 'Find a command', cmFindCommand);
+  { Not in the bar: Alt+Q and Alt+P open them, so the letters of QEdit's Quit and Print menus keep working }
   AddMenu('Quit', 'Q', True);
   AddItem('X', 'Exit the editor (asks to save changes)', cmGExit);
   AddItem('Q', 'Exit the editor (warns about changes)', cmGPQuit);
   AddItem('S', 'Save all files', cmGSave);
   AddItem('U', 'Close file without saving or asking', cmQuit);
+  AddMenu('Print', 'P', True);
+  AddItem('A', 'Print all', cmPrintAll);
+  AddItem('B', 'Print block', cmPrintBlock);
+  AddItem('F', 'Form feed', cmPrintEject);
+  AddItem('L', 'Left margin', cmSetPrintLeftMargin);
+  AddItem('P', 'Page size', cmSetPrintPageSize);
 
 end.

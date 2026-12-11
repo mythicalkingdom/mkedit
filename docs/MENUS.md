@@ -1,6 +1,6 @@
 # mkedit menus: proposal for the mktui front end (stage 2)
 
-Status: **agreed 2026-12-11, not yet implemented.**  Decisions: the wording below is right; `Alt+F` keeps its letters exactly as in 0.1.5; Go is a menu of its own;
+Status: **agreed 2026-12-11; terminal and GUI menus and the command finder implemented in 0.1.7.**  Differences from the proposal: Select's letter is `L` (not `B`); there is no Macro menu (its two file commands are in the finder only); the finder is drawn in the QEdit style (not with `TuiList`); the GUI has the new menus but not the finder.  Decisions: the wording below is right; `Alt+F` keeps its letters exactly as in 0.1.5; Go is a menu of its own;
 the command finder needs a filter mode in mktui's `TuiList` (it has type-ahead only), which is written up in `mktui/PLAN.md`, roadmap item 8.
 
 ## Rules

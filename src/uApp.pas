@@ -10,7 +10,7 @@ uses
 
 const
   FileEditPrompt = 'File(s) to edit (a wildcard like *.c gives a pick list): <Esc = abort>';
-  VERSION = '0.1.6';
+  VERSION = '0.1.7';
   MAXWIN = 8;
 
 function ConfigDir: string;
@@ -265,6 +265,7 @@ type
     function AskKey(const text, valid: string): Char; virtual; abstract;
     function PickFile(const spec: string; out res: string): Boolean; virtual; abstract;
     procedure ShowHelp; virtual; abstract;
+    procedure FindCommand(const first: string); virtual;     { a list of every command to filter by typing, Enter runs one }
     procedure RunMenu(start: Integer); virtual; abstract;
     procedure ShowColors; virtual; abstract;
     procedure Refresh; virtual; abstract;
