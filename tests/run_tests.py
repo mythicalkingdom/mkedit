@@ -426,7 +426,7 @@ def exit_prompts_to_save(env):
 @test
 def closing_the_last_file_quits_by_default_and_asks_for_another_with_lastfileprompt(env):
     env.write("a.txt", "x\n")
-    for keys in ([ESC, "q", "u"], [ctrl("k") + "d"]):
+    for keys in ([ESC, "f", "u"], ["\x1bq", "u"], [ctrl("k") + "d"]):
         s = env.start("a.txt")
         for k in keys: s.send(k, 0.4)
         assert s.exited(1.0), "Quit / Exit on the last file ends the editor"
@@ -477,13 +477,30 @@ def menu_quit_asks_when_modified(env):
     env.write("a.txt", "x\n")
     s = env.start("a.txt")
     s.send("abc", 0.2)
-    s.send(ESC, 0.3); s.send("q", 0.3); s.send("u", 0.3)
+    s.send(ESC, 0.3); s.send("f", 0.3); s.send("u", 0.3)
     assert "Abandon" in s.text(), s.text()
     s.send("n", 0.3)
     assert not s.exited(0.5)
-    s.send(ESC, 0.3); s.send("q", 0.3); s.send("u", 0.3); s.send("y", 0.3)
+    s.send("\x1bq", 0.3); s.send("u", 0.3); s.send("y", 0.3)     # Alt+Q opens the Quit menu, which is not in the bar
     assert s.exited()
     eq(read(env, "a.txt"), "x\n")
+
+@test
+def menu_bar_has_no_quit_menu_and_file_holds_open_and_exit(env):
+    env.write("a.txt", "x\n")
+    s = env.start("a.txt", cols=100)
+    s.send(ESC, 0.3)
+    assert "File" in s.row(0) and "Quit" not in s.row(0), s.row(0)
+    s.send("f", 0.3)
+    t = s.text()
+    for want in ("Open / Edit file", "Exit the editor (asks", "Save all files", "New file"):
+        assert want in t, (want, t)
+    for gone in ("Kill file", "Change filename", "Dos command"):
+        assert gone not in t, (gone, t)
+    s.send(ESC, 0.3); s.send(ESC, 0.3)
+    s.send(ESC, 0.3); s.send("e", 0.3)
+    t = s.text()
+    assert t.index("Copy") < t.index("Paste") < t.index("Add line"), t
 
 @test
 def global_exit_two_files(env):

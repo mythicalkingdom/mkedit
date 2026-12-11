@@ -380,7 +380,7 @@ var
     SetLength(Defs[Mn].Items, Length(Defs[Mn].Items) + 1);
     with Defs[Mn].Items[High(Defs[Mn].Items)] do
       begin
-      if C = cmEditFile then Cap := 'Open / Edit file' else Cap := ACap;
+      Cap := ACap;
       Cmd := C; G := 0; Hot := AHot; Sep := False; Hint := KeyHint(App.bindMap, C);
       end;
   end;
@@ -396,48 +396,12 @@ var
 
 begin
   SetLength(Defs, 0);
-  { the QEdit menus, regrouped for a GUI: File takes over what the Quit menu held (the keys stay), and Block and Edit
-    gain Read/Write block and Copy/Paste }
+  { the menus of uDefs (shared with the terminal program); the hidden Quit menu is moved to the end below }
   for M := 0 to High(uDefs.Menus) do
     begin
-    if uDefs.Menus[M].title = 'Quit' then
-      begin
-      Q := NewMenu('Quit', 'Q');
-      for I := 0 to High(uDefs.Menus[M].items) do
-        AddCmd(Q, uDefs.Menus[M].items[I].text, uDefs.Menus[M].items[I].cmd, uDefs.Menus[M].items[I].hot);
-      Continue;
-      end;
     Q := NewMenu(uDefs.Menus[M].title, uDefs.Menus[M].hot);
-    if uDefs.Menus[M].title = 'File' then
-      begin
-      AddCmd(Q, 'New file', cmNewFile, 'T');
-      AddCmd(Q, 'Open / Edit file', cmEditFile, 'L');
-      AddCmd(Q, 'Save file', cmSaveFile, 'S');
-      AddCmd(Q, 'Save all files', cmGSave, 'A');
-      AddCmd(Q, 'Save and close file', cmFile, 'F');
-      AddCmd(Q, 'Next file', cmNextFile, 'N');
-      AddCmd(Q, 'Prev file', cmPrevFile, 'P');
-      AddCmd(Q, 'Mark file unmodified', cmNotModified, 'M');
-      AddCmd(Q, 'Close file (asks to save)', uDefs.cmExit, 'E');
-      AddCmd(Q, 'Close file, discarding changes (warns)', cmPQuit, 'Q');
-      AddCmd(Q, 'Close file without saving or asking', cmQuit, 'U');
-      AddCmd(Q, 'Save all files and exit', cmGFile, 'G');
-      AddCmd(Q, 'Exit the editor (asks to save changes)', cmGExit, 'X');
-      AddCmd(Q, 'Exit the editor (warns about changes)', cmGPQuit, 'W');
-      Continue;
-      end;
-    if uDefs.Menus[M].title = 'Edit' then
-      begin
-      AddCmd(Q, 'Copy', cmCopy, 'Y');
-      AddCmd(Q, 'Paste', cmPaste, 'V');
-      end;
     for I := 0 to High(uDefs.Menus[M].items) do
       AddCmd(Q, uDefs.Menus[M].items[I].text, uDefs.Menus[M].items[I].cmd, uDefs.Menus[M].items[I].hot);
-    if uDefs.Menus[M].title = 'Block' then
-      begin
-      AddCmd(Q, 'Read block', cmReadBlock, 'R');
-      AddCmd(Q, 'Write block', cmWriteBlock, 'W');
-      end;
     end;
   { this program's own }
   Q := NewMenu('View', 'V');

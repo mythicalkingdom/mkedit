@@ -373,6 +373,7 @@ var
   c: Char;
   t, hint: string;
   mx: array of Integer;
+  nvis: Integer;
   hints: array of string;
 
   procedure Layout;
@@ -381,14 +382,17 @@ var
   begin
     SetLength(mx, Length(Menus));
     xx := 1;
-    for j := 0 to High(Menus) do begin
-      mx[j] := xx;
-      Inc(xx, Length(Menus[j].title) + 2);
-    end;
+    for j := 0 to High(Menus) do
+      if j < nvis then begin
+        mx[j] := xx;
+        Inc(xx, Length(Menus[j].title) + 2);
+      end else mx[j] := 1 + 0;   { a hidden menu (Quit) drops down at the left, under File }
   end;
 
 begin
   chosen := cmNone;
+  nvis := 0;
+  while (nvis <= High(Menus)) and not Menus[nvis].hidden do Inc(nvis);
   Layout;
   if startIdx >= 0 then begin sel := startIdx; open := True; end else begin sel := 0; open := False; end;
   item := 0;
@@ -396,7 +400,7 @@ begin
     DrawAll;
     { the bar }
     ScrFill(0, 0, ScrW, 32, cMenuFg, cMenuBg);
-    for i := 0 to High(Menus) do begin
+    for i := 0 to nvis - 1 do begin
       t := ' ' + Menus[i].title + ' ';
       if i = sel then ScrPutsN(mx[i] - 1, 0, t, ScrW, cMenuSelFg, cMenuSelBg)
       else begin
@@ -436,8 +440,8 @@ begin
     case k.code of
       kcNone: ;
       kcEsc: begin if open and (startIdx < 0) then open := False else Break; end;
-      kcLeft: begin sel := (sel + High(Menus)) mod Length(Menus); item := 0; end;
-      kcRight: begin sel := (sel + 1) mod Length(Menus); item := 0; end;
+      kcLeft: begin sel := (Min(sel, nvis - 1) + nvis - 1) mod nvis; item := 0; end;
+      kcRight: begin sel := (Min(sel, nvis - 1) + 1) mod nvis; item := 0; end;
       kcDown: begin
         if not open then begin open := True; item := 0; end
         else item := (item + 1) mod Length(Menus[sel].items);
@@ -462,7 +466,7 @@ begin
               end;
             if chosen <> cmNone then Break;
           end else
-            for i := 0 to High(Menus) do
+            for i := 0 to nvis - 1 do
               if Menus[i].hot = c then begin sel := i; open := True; item := 0; Break; end;
         end;
       end;

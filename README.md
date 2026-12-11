@@ -62,7 +62,7 @@ The QEdit help screen's keys are all there (`@` = Alt, `^` = Ctrl, `#` = Shift):
 | windows | `^OH` split, `^ON/^OP` next/previous, `^OG/^OS` grow/shrink (arrow keys, any other key ends), `^OZ` zoom, `^OC` close, `^OO` one |
 | search | `^QF` find, `^QA` find and replace (`Y/N/O/G/Q`), `^L` repeat, `@F3` match bracket; options `I` ignore case, `W` words, `B` backward, `N` no ask |
 | modes | `Ins`, `^QI` auto indent, `^OW` word wrap, `^OR` right margin, `#F1` box drawing, `^QT` smart tabs, `@V` tab expansion, `@I` tabs out; `Esc O E` enter matching |
-| menus | `Esc`, then the capital letter of the menu and of the item (`Esc F S` saves); `@F`, `@Q`, `@P` open File/Quit/Print directly |
+| menus | `Esc`, then the capital letter of the menu and of the item (`Esc F S` saves); `@F`, `@P` open File and Print directly, `@Q` the Quit menu (not in the bar: its letters are X, Q, S, U) |
 
 Keys borrowed from the Unix editor **JOE** where mkedit had none: `^K L` goto line, `^K U` beginning of
 file, `^K -` previous position, `^K M` move block, `^K O/G/T/I` split/grow/shrink/zoom window, `^K A` center
@@ -86,7 +86,7 @@ in-editor shell window and incremental search.
 Standard desktop keys that were free are bound in both editors (a terminal can only send some of them): `Ctrl+Tab` /
 `Ctrl+Shift+Tab` or `Ctrl+F6` / `Ctrl+Shift+F6` next / previous file, `Ctrl+F4` close the file, `Alt+F4` and `Alt+X` quit,
 `Ctrl+Enter` play the scrap macro, `Ctrl+Up` / `Ctrl+Down` scroll a line, `Ctrl+Backspace` delete the word to the left,
-`Alt+Left` back to the previous position, `F1` help; new file is in the File menu (`Esc F T`). mkeditg adds `Alt+Enter`
+`Alt+Left` back to the previous position, `F1` help; File menu: new file `Esc F T`, open/edit `Esc F L`, exit `Esc F X` (it also holds what QEdit had in Quit; Copy and Paste head the Edit menu). mkeditg adds `Alt+Enter`
 full screen, `Ctrl+0` normal text size, and the grey keypad `+ - *` as keys of their own (`key KP+ = Copy` etc.).
 
 Things a terminal cannot do, and what replaces them: **Ctrl-M is Enter**, so macro recording is

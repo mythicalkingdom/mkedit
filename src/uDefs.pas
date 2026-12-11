@@ -93,6 +93,7 @@ type
   TMenu = record
     title: string;
     hot: Char;
+    hidden: Boolean;      { not in the menu bar: only its own key (Alt+Q for Quit) opens it }
     items: array of TMenuItem;
   end;
 
@@ -342,11 +343,12 @@ begin
   Result := cmNone;
 end;
 
-procedure AddMenu(const title, hot: string);
+procedure AddMenu(const title, hot: string; hidden: Boolean = False);
 begin
   SetLength(Menus, Length(Menus) + 1);
   Menus[High(Menus)].title := title;
   Menus[High(Menus)].hot := hot[1];
+  Menus[High(Menus)].hidden := hidden;
 end;
 
 procedure AddItem(const AHot, AText: string; c: TCmd);
@@ -361,23 +363,23 @@ begin
 end;
 
 initialization
+  { File holds what QEdit split over File and Quit: file operations first, then closing and leaving. The commands
+    that are not listed (Change filename, Kill file, Shell, Dos command) keep their keys. }
   AddMenu('File', 'F');
-  AddItem('C', 'Change filename', cmChangeFilename);
-  AddItem('L', 'Edit file', cmEditFile);
+  AddItem('T', 'New file', cmNewFile);
+  AddItem('L', 'Open / Edit file', cmEditFile);
+  AddItem('S', 'Save file', cmSaveFile);
+  AddItem('A', 'Save all files', cmGSave);
+  AddItem('F', 'Save and close file', cmFile);
   AddItem('N', 'Next file', cmNextFile);
   AddItem('P', 'Prev file', cmPrevFile);
-  AddItem('S', 'Save file', cmSaveFile);
-  AddItem('F', 'Save and close file', cmFile);
+  AddItem('M', 'Mark file unmodified', cmNotModified);
   AddItem('E', 'Close file (asks to save)', cmExit);
   AddItem('Q', 'Close file, discarding changes (warns)', cmPQuit);
+  AddItem('U', 'Close file without saving or asking', cmQuit);
   AddItem('G', 'Save all files and exit', cmGFile);
-  AddItem('R', 'Read block', cmReadBlock);
-  AddItem('W', 'Write block', cmWriteBlock);
-  AddItem('K', 'Kill file (delete)', cmKillFile);
-  AddItem('O', 'Shell', cmShell);
-  AddItem('D', 'Dos command', cmDos);
-  AddItem('T', 'New file', cmNewFile);
-  AddItem('M', 'Mark file unmodified', cmNotModified);
+  AddItem('X', 'Exit the editor (asks to save changes)', cmGExit);
+  AddItem('W', 'Exit the editor (warns about changes)', cmGPQuit);
   AddMenu('Block', 'B');
   AddItem('B', 'Mark block begin', cmMarkBlockBegin);
   AddItem('E', 'Mark block end', cmMarkBlockEnd);
@@ -396,7 +398,11 @@ initialization
   AddItem('G', 'Get scratch buffer', cmGetScrbuff);
   AddItem('F', 'Filter through command', cmFilterBlock);
   AddItem('X', 'Select all', cmSelectAll);
+  AddItem('R', 'Read block', cmReadBlock);
+  AddItem('W', 'Write block', cmWriteBlock);
   AddMenu('Edit', 'E');
+  AddItem('Y', 'Copy', cmCopy);
+  AddItem('V', 'Paste', cmPaste);
   AddItem('A', 'Add line', cmAddLine);
   AddItem('I', 'Insert line', cmInsertLine);
   AddItem('D', 'Delete line', cmDelLine);
@@ -458,7 +464,8 @@ initialization
   AddItem('N', 'Next error', cmNextError);
   AddItem('P', 'Previous error', cmPrevError);
   AddItem('T', 'Tag lookup (ctags)', cmTag);
-  AddMenu('Quit', 'Q');
+  { not in the bar: Alt+Q opens it, so its letters (X, Q, S, U) keep working }
+  AddMenu('Quit', 'Q', True);
   AddItem('X', 'Exit the editor (asks to save changes)', cmGExit);
   AddItem('Q', 'Exit the editor (warns about changes)', cmGPQuit);
   AddItem('S', 'Save all files', cmGSave);
