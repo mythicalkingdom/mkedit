@@ -5,6 +5,7 @@ two-key commands), the same pull-down menus on Esc, the same status line, block 
 scrap and scratch buffers, macros, windows and file ring. Like its sibling `mklist` it only ever
 keeps a **sliding 64K window** of a file in memory, so files of any size can be edited.
 
+    git clone --recursive https://github.com/mythicalkingdom/mkedit   # the base units (mkrtl) are a git submodule
     make                              # needs fpc 3.2+; produces build/mkedit (the terminal editor)
     make gui                          # mkeditg, the GUI editor (needs Lazarus, see gui/README.md)
     make installer                    # mkeditg.exe for 64 bit Windows, cross-compiled, and its Inno Setup installer (under wine; see installer/README.md)

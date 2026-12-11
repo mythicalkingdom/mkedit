@@ -54,8 +54,8 @@
       <Filename Value="../build/mkeditg"/>
     </Target>
     <SearchPaths>
-      <IncludeFiles Value="../src"/>
-      <OtherUnitFiles Value="../src"/>
+      <IncludeFiles Value="../src;../mkrtl/src"/>
+      <OtherUnitFiles Value="../src;../mkrtl/src"/>
       <UnitOutputDirectory Value="../build/gui-units"/>
     </SearchPaths>
     <Parsing>

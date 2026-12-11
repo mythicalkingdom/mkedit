@@ -1,7 +1,8 @@
 unit uSys;
 {$mode objfpc}{$H+}
-{ The few operating system calls the editor core makes, in one place so that the core also builds on Windows.
-  (The Windows branches have not been compiled or run.) }
+{ The few operating system calls the editor core makes, in one place.  The file and process calls are mkrtl's (MKFile,
+  MKPlat: the same on Linux and Windows, share-delete opens, replacing renames); only running a shell command is here,
+  because mkrtl has no routine for it. }
 
 interface
 
@@ -14,7 +15,7 @@ function SysCreate(const Path: string; Mode: Integer; RW: Boolean): THandle;
 procedure SysFsync(H: THandle);
 { rename, replacing an existing Dest; False on failure }
 function SysRename(const Src, Dest: string): Boolean;
-{ give Dest the permissions of Like }
+{ give Dest the permissions of Like (Unix; Windows has none to copy) }
 procedure SysCopyMode(const Like, Dest: string);
 { where a symbolic link points, '' if Path is not a link }
 function SysReadLink(const Path: string): string;
@@ -26,43 +27,56 @@ function SysTempDirDefault: string;
 
 implementation
 
-{$IFDEF UNIX}
-uses BaseUnix, Unix;
+uses MKFile, MKPlat{$IFDEF UNIX}, BaseUnix, Unix{$ENDIF};
+
+function ToHandle(Fd: LongInt): THandle;
+begin
+  if Fd < 0 then Result := THandle(-1) else Result := THandle(Fd);
+end;
 
 function SysOpenRead(const Path: string): THandle;
 begin
-  Result := THandle(fpOpen(Path, O_RDONLY));
-end;
-
-function SysRename(const Src, Dest: string): Boolean;
-begin
-  Result := RenameFile(Src, Dest);
+  Result := ToHandle(mfFpOpen(Path, mfO_RDONLY));
 end;
 
 function SysCreate(const Path: string; Mode: Integer; RW: Boolean): THandle;
+var
+  Fl: LongInt;
 begin
-  if RW then Result := THandle(fpOpen(Path, O_RDWR or O_CREAT or O_TRUNC, Mode))
-  else Result := THandle(fpOpen(Path, O_WRONLY or O_CREAT or O_TRUNC, Mode));
+  Fl := mfO_CREAT or mfO_TRUNC;
+  if RW then Fl := Fl or mfO_RDWR else Fl := Fl or mfO_WRONLY;
+  Result := ToHandle(mfFpOpen(Path, Fl, Mode));
 end;
 
 procedure SysFsync(H: THandle);
 begin
-  fpFsync(H);
+  MKFlushHandle(H);
+end;
+
+function SysRename(const Src, Dest: string): Boolean;
+begin
+  Result := mfFpRename(Src, Dest) = 0;
 end;
 
 procedure SysCopyMode(const Like, Dest: string);
+{$IFDEF UNIX}
 var
   St: Stat;
 begin
-  if fpStat(Like, St) = 0 then fpChmod(Dest, St.st_mode and &7777);
+  if mfFpStat(Like, St) = 0 then mfFpChmod(Dest, St.st_mode and &7777);
 end;
+{$ELSE}
+begin
+end;
+{$ENDIF}
 
 function SysReadLink(const Path: string): string;
 begin
-  Result := fpReadLink(Path);
+  Result := mfFpReadLink(Path);
 end;
 
 function SysRun(const Cmd: string): Integer;
+{$IFDEF UNIX}
 var
   St: Integer;
 begin
@@ -72,74 +86,25 @@ begin
   else if (St and $7F) = 0 then Result := (St shr 8) and $FF
   else Result := 128 + (St and $7F);
 end;
-
-function SysProcessID: Integer;
-begin
-  Result := Integer(fpGetPid);
-end;
-
-function SysDirWritable(const Dir: string): Boolean;
-begin
-  Result := fpAccess(Dir, W_OK) = 0;
-end;
-
-function SysTempDirDefault: string;
-begin
-  Result := '/tmp';
-end;
 {$ELSE}
-uses Windows;
-
-function SysOpenRead(const Path: string): THandle;
-begin
-  { FILE_SHARE_DELETE lets the editor rename or replace the file while it still reads from it (saving does) }
-  Result := CreateFileW(PWideChar(UnicodeString(Path)), GENERIC_READ,
-    FILE_SHARE_READ or FILE_SHARE_WRITE or FILE_SHARE_DELETE, nil, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, 0);
-end;
-
-function SysRename(const Src, Dest: string): Boolean;
-begin
-  Result := MoveFileExW(PWideChar(UnicodeString(Src)), PWideChar(UnicodeString(Dest)), MOVEFILE_REPLACE_EXISTING);
-end;
-
-function SysCreate(const Path: string; Mode: Integer; RW: Boolean): THandle;
-begin
-  Result := FileCreate(Path);
-end;
-
-procedure SysFsync(H: THandle);
-begin
-  FlushFileBuffers(H);
-end;
-
-procedure SysCopyMode(const Like, Dest: string);
-begin
-end;
-
-function SysReadLink(const Path: string): string;
-begin
-  Result := '';
-end;
-
-function SysRun(const Cmd: string): Integer;
 begin
   Result := ExecuteProcess(SysUtils.GetEnvironmentVariable('COMSPEC'), '/c ' + Cmd);
 end;
+{$ENDIF}
 
 function SysProcessID: Integer;
 begin
-  Result := Integer(GetCurrentProcessId);
+  Result := Integer(MKProcessID);
 end;
 
 function SysDirWritable(const Dir: string): Boolean;
 begin
-  Result := DirectoryExists(Dir);
+  Result := mfFpAccess(Dir, mfW_OK) = 0;
 end;
 
 function SysTempDirDefault: string;
 begin
-  Result := GetTempDir(False);
+  Result := ExcludeTrailingPathDelimiter(MKTempDir);
 end;
-{$ENDIF}
 
 end.

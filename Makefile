@@ -21,11 +21,17 @@ SRC     = src
 BUILD   = build
 BIN     = $(BUILD)/mkedit
 
-SOURCES = $(wildcard $(SRC)/*.pas) $(wildcard $(SRC)/*.inc)
+MKRTL   = mkrtl
+SOURCES = $(wildcard $(SRC)/*.pas) $(wildcard $(SRC)/*.inc) $(wildcard $(MKRTL)/src/*.pas) $(MKRTL)/src/MKFile.pas
+UNITS   = -Fu$(SRC) -Fi$(SRC) -Fu$(MKRTL)/src -Fi$(MKRTL)/src
+
+# the base units are a git submodule
+$(MKRTL)/src/MKFile.pas:
+	git submodule update --init $(MKRTL)
 
 $(BIN): $(SOURCES)
 	@mkdir -p $(BUILD)
-	$(FPC) $(FLAGS) -Fu$(SRC) -Fi$(SRC) -o$(BIN) $(SRC)/mkedit.pas
+	$(FPC) $(FLAGS) $(UNITS) -o$(BIN) $(SRC)/mkedit.pas
 
 mkedit: $(BIN)
 
@@ -69,7 +75,7 @@ installer:
 # Engine stress test (no terminal needed)
 doctest: $(SOURCES)
 	@mkdir -p $(BUILD)
-	$(FPC) -O2 -FU$(BUILD) -Fu$(SRC) -o$(BUILD)/doctest tests/doctest.pas
+	$(FPC) -O2 -FU$(BUILD) $(UNITS) -o$(BUILD)/doctest tests/doctest.pas
 	DOCTEST_FILE=$(BUILD)/doctest.tmp $(BUILD)/doctest
 
 # Behavioural tests on a pseudo-terminal (needs python3 and `pip install pyte`)

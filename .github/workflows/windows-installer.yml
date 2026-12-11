@@ -13,6 +13,7 @@ on:
     branches: [main]
     paths:
       - 'src/**'
+      - 'mkrtl'
       - 'gui/**'
       - 'icons/**'
       - 'installer/**'
@@ -31,6 +32,8 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Install Lazarus and Free Pascal
         uses: gcarreno/setup-lazarus@v3
@@ -90,6 +93,8 @@ jobs:
     steps:
       - name: Check out
         uses: actions/checkout@v4
+        with:
+          submodules: true
 
       - name: Lazarus, Free Pascal and GTK2 (Ubuntu packages)
         run: |
