@@ -6,7 +6,7 @@ unit uTermApp;
 interface
 
 uses
-  SysUtils, Classes, BaseUnix, termio, Video, uCP437, uKeyDefs, uKeys, uScreen, uText, uDoc, uDefs, uHelpData, uApp;
+  SysUtils, Classes, BaseUnix, termio, uCP437, uKeyDefs, uKeys, uScreen, uText, uDoc, uDefs, uHelpData, uApp;
 
 var
   { colours: fg 0..15, bg 0..7; "color_NAME = fg,bg" in the config file changes them }
@@ -159,19 +159,8 @@ begin
 end;
 
 procedure TTermApp.CheckResize;
-var
-  ws: TWinSize;
-  m: TVideoMode;
 begin
-  if fpIoctl(1, TIOCGWINSZ, @ws) = 0 then
-    if (ws.ws_col > 0) and ((ws.ws_col <> ScreenWidth) or (ws.ws_row <> ScreenHeight)) then begin
-      GetVideoMode(m);
-      m.Col := ws.ws_col;
-      m.Row := ws.ws_row;
-      SetVideoMode(m);
-      UpdateScreen(True);
-      resized := True;
-    end;
+  if ScrCheckResize then resized := True;
 end;
 
 procedure TTermApp.Refresh;
@@ -227,29 +216,23 @@ procedure TTermApp.RunShell;
 var
   sh: string;
 begin
-  KeysDone;
-  DoneVideo;
+  ScrClose;
   WriteLn('Type "exit" to return to mkedit.');
   sh := GetEnvironmentVariable('SHELL');
   if sh = '' then sh := '/bin/sh';
   fpSystem(sh);
-  InitVideo;
-  KeysInit;
-  ClearScreen;
-  UpdateScreen(True);
+  ScrOpen;
+  ScrRepaint;
 end;
 
 procedure TTermApp.RunCommandUI(const cmd: string);
 begin
-  KeysDone;
-  DoneVideo;
+  ScrClose;
   fpSystem(cmd);
   Write(LineEnding + 'Press Enter to return to mkedit...');
   ReadLn;
-  InitVideo;
-  KeysInit;
-  ClearScreen;
-  UpdateScreen(True);
+  ScrOpen;
+  ScrRepaint;
 end;
 
 { color_NAME = fg,bg }

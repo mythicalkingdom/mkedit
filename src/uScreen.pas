@@ -1,13 +1,25 @@
 unit uScreen;
 {$mode objfpc}{$H+}
 {$POINTERMATH ON}
-{ A thin wrapper over the Video unit's cell buffer. Cells hold CP437 bytes; strings passed to
+{ The screen of the terminal front end, on mktui's TuiScreen (UTF-8 terminal, changes only). The program still draws in
+  CP437 bytes and the 16 colours of the old DOS look; each byte is shown as its Unicode character. Strings passed to
   ScrPuts are UTF-8 and are mapped to CP437 (characters with no CP437 equivalent show as '?'). }
 
 interface
 
-uses Video, uCP437;
+uses uCP437;
 
+{ Take over the terminal (raw mode, alternate screen) / give it back. }
+function ScrOpen: Boolean;
+procedure ScrClose;
+{ The terminal has another size: the frame follows. True when it changed since the last call. }
+function ScrCheckResize: Boolean;
+{ Look at the size now; the next ScrCheckResize still says True when it changed. }
+procedure ScrNoteResize;
+{ Draw everything again at the next flush. }
+procedure ScrRepaint;
+var
+  ScrHangup: Boolean = False;     { SIGHUP / SIGTERM arrived (the caller saves its work and leaves) }
 function ScrW: Integer;
 function ScrH: Integer;
 procedure ScrClear(fg, bg: Byte);
@@ -26,36 +38,125 @@ function ScrCharAt(x, y: Integer): Byte;
 
 implementation
 
+uses BaseUnix, TuiCell, TuiScreen, TuiTerm, MKCp437;
+
+var
+  scr: TTuiScreen = nil;
+  resizedFlag: Boolean = False;
+  uni: array[0..255] of LongWord;
+  haveUni: Boolean = False;
+  shape: Integer = 2;
+  shapeSent: Integer = 0;
+
+procedure InitUni;
+var
+  i, p: Integer;
+begin
+  for i := 0 to 255 do begin
+    p := 1;
+    uni[i] := TuiDecode(Cp437ToUtf8(Byte(i)), p);
+  end;
+  uni[0] := 32;
+  haveUni := True;
+end;
+
+procedure NeedScr;
+var
+  c, r: Integer;
+begin
+  if scr <> nil then Exit;
+  if not haveUni then InitUni;
+  c := 80; r := 25;
+  TuiTermSize(c, r);
+  scr := TTuiScreen.Create(c, r, TuiTermDepth);
+  scr.Mouse := False;
+end;
+
+procedure OnHup(sig: cint); cdecl;
+begin
+  ScrHangup := True;
+end;
+
+function ScrOpen: Boolean;
+begin
+  NeedScr;
+  Result := scr.Open;
+  if Result then begin
+    fpSignal(SIGHUP, @OnHup);                { mktui would restore the terminal and halt; the editor saves first }
+    fpSignal(SIGTERM, @OnHup);
+    TuiWrite(#27'[?2004h');                  { bracketed paste }
+    ScrCheckResize;
+  end;
+end;
+
+procedure ScrClose;
+begin
+  if scr = nil then Exit;
+  TuiWrite(#27'[?2004l'#27'[0 q');
+  shapeSent := 0;
+  scr.Close;
+end;
+
+procedure ScrNoteResize;
+var
+  c, r: Integer;
+begin
+  NeedScr;
+  if TuiTermSize(c, r) and ((c <> scr.Cols) or (r <> scr.Rows)) then begin
+    scr.Resize(c, r);
+    resizedFlag := True;
+  end;
+end;
+
+function ScrCheckResize: Boolean;
+begin
+  ScrNoteResize;
+  Result := resizedFlag;
+  resizedFlag := False;
+end;
+
+procedure ScrRepaint;
+begin
+  NeedScr;
+  scr.Invalidate;
+end;
+
 function ScrW: Integer;
 begin
-  Result := ScreenWidth;
+  NeedScr;
+  Result := scr.Cols;
 end;
 
 function ScrH: Integer;
 begin
-  Result := ScreenHeight;
+  NeedScr;
+  Result := scr.Rows;
 end;
 
-function Attr(fg, bg: Byte): Word;
+{ the DOS colour numbers (bit 0 blue, 1 green, 2 red) to the terminal's (bit 0 red, 1 green, 2 blue) }
+function Col(c: Byte): TTuiColour;
 begin
-  Result := Word(((bg and 7) shl 4) or (fg and 15)) shl 8;
+  Result := TuiIndex((c and 8) or ((c and 1) shl 2) or (c and 2) or ((c and 4) shr 2));
+end;
+
+procedure SetCell(x, y: Integer; u: LongWord; fg, bg: Byte);
+begin
+  scr.Next.Put(x, y, u, Col(fg), Col(bg and 7), 0);
 end;
 
 procedure ScrClear(fg, bg: Byte);
 var
-  i: Integer;
-  w: Word;
-  p: PWord;
+  x, y: Integer;
 begin
-  w := Attr(fg, bg) or 32;
-  p := PWord(VideoBuf);
-  for i := 0 to ScreenWidth * ScreenHeight - 1 do p[i] := w;
+  NeedScr;
+  for y := 0 to scr.Rows - 1 do
+    for x := 0 to scr.Cols - 1 do SetCell(x, y, 32, fg, bg);
 end;
 
 procedure ScrPut(x, y: Integer; ch: Byte; fg, bg: Byte);
 begin
-  if (x < 0) or (y < 0) or (x >= ScreenWidth) or (y >= ScreenHeight) then Exit;
-  PWord(VideoBuf)[y * ScreenWidth + x] := Attr(fg, bg) or ch;
+  NeedScr;
+  SetCell(x, y, uni[ch], fg, bg);
 end;
 
 { Write at most maxCols characters; returns the next x. }
@@ -65,6 +166,7 @@ var
   cp: Cardinal;
   b: Byte;
 begin
+  NeedScr;
   i := 1;
   cols := 0;
   while (i <= Length(s)) and (cols < maxCols) do begin
@@ -78,7 +180,7 @@ begin
       m := UniToCp437(cp);
       if m < 0 then b := 63 else b := m;
     end;
-    ScrPut(x + cols, y, b, fg, bg);
+    SetCell(x + cols, y, uni[b], fg, bg);
     Inc(cols);
     Inc(i, k);
   end;
@@ -99,22 +201,25 @@ end;
 
 procedure ScrFlush;
 begin
-  UpdateScreen(False);
+  NeedScr;
+  if shape <> shapeSent then begin            { the cursor's shape: block (overwrite) or underline (insert) }
+    if shape = 1 then TuiWrite(#27'[2 q') else TuiWrite(#27'[4 q');
+    shapeSent := shape;
+  end;
+  scr.Flush;
 end;
 
 procedure ScrCursor(x, y: Integer; block: Boolean);
 begin
-  if (x < 0) or (y < 0) or (x >= ScreenWidth) or (y >= ScreenHeight) then begin
-    SetCursorType(crHidden);
-    Exit;
-  end;
-  SetCursorPos(x, y);
-  if block then SetCursorType(crBlock) else SetCursorType(crUnderline);
+  NeedScr;
+  if block then shape := 1 else shape := 2;
+  scr.SetCursor(x, y, (x >= 0) and (y >= 0) and (x < scr.Cols) and (y < scr.Rows));
 end;
 
 procedure ScrHideCursor;
 begin
-  SetCursorType(crHidden);
+  NeedScr;
+  scr.SetCursor(0, 0, False);
 end;
 
 procedure ScrBox(x, y, w, h: Integer; fg, bg: Byte; dbl: Boolean);
@@ -139,19 +244,26 @@ end;
 procedure ScrAttr(x, y, w: Integer; fg, bg: Byte);
 var
   i: Integer;
-  p: PWord;
+  c: PTuiCell;
 begin
-  if (y < 0) or (y >= ScreenHeight) then Exit;
-  p := PWord(VideoBuf);
-  for i := x to x + w - 1 do
-    if (i >= 0) and (i < ScreenWidth) then
-      p[y * ScreenWidth + i] := Attr(fg, bg) or (p[y * ScreenWidth + i] and $FF);
+  NeedScr;
+  for i := x to x + w - 1 do begin
+    c := scr.Next.At(i, y);
+    if c <> nil then begin c^.Fg := Col(fg); c^.Bg := Col(bg and 7); end;
+  end;
 end;
 
 function ScrCharAt(x, y: Integer): Byte;
+var
+  c: PTuiCell;
+  m: Integer;
 begin
-  if (x < 0) or (y < 0) or (x >= ScreenWidth) or (y >= ScreenHeight) then Exit(32);
-  Result := PWord(VideoBuf)[y * ScreenWidth + x] and $FF;
+  NeedScr;
+  c := scr.Next.At(x, y);
+  if (c = nil) or (c^.Ch = 0) then Exit(32);
+  if c^.Ch < 128 then Exit(Byte(c^.Ch));
+  m := UniToCp437(c^.Ch);
+  if m < 0 then Result := 63 else Result := m;
 end;
 
 end.

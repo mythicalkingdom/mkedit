@@ -10,6 +10,7 @@
 #   make test-gui     behavioural tests of the GUI editor on a nested X server (Xephyr)
 #   make doctest      randomized test of the sliding buffer and undo log (no terminal needed)
 #   make clean
+.DEFAULT_GOAL := mkedit
 FPC    ?= fpc
 FLAGS  ?= -O2 -XX -CX -Xs -FU$(BUILD)
 PREFIX ?= /usr/local
@@ -22,10 +23,14 @@ BUILD   = build
 BIN     = $(BUILD)/mkedit
 
 MKRTL   = mkrtl
-SOURCES = $(wildcard $(SRC)/*.pas) $(wildcard $(SRC)/*.inc) $(wildcard $(MKRTL)/src/*.pas) $(MKRTL)/src/MKFile.pas
-UNITS   = -Fu$(SRC) -Fi$(SRC) -Fu$(MKRTL)/src -Fi$(MKRTL)/src
+MKTUI   = mktui
+SOURCES = $(wildcard $(SRC)/*.pas) $(wildcard $(SRC)/*.inc) $(wildcard $(MKRTL)/src/*.pas) $(wildcard $(MKTUI)/src/*.pas) $(MKRTL)/src/MKFile.pas $(MKTUI)/src/TuiScreen.pas
+UNITS   = -Fu$(SRC) -Fi$(SRC) -Fu$(MKRTL)/src -Fi$(MKRTL)/src -Fu$(MKTUI)/src -Fi$(MKTUI)/src
 
-# the base units are a git submodule
+# the base units and the terminal library are git submodules
+$(MKTUI)/src/TuiScreen.pas:
+	git submodule update --init $(MKTUI)
+
 $(MKRTL)/src/MKFile.pas:
 	git submodule update --init $(MKRTL)
 

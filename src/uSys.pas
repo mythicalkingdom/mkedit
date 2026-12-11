@@ -1,8 +1,7 @@
 unit uSys;
 {$mode objfpc}{$H+}
 { The few operating system calls the editor core makes, in one place.  The file and process calls are mkrtl's (MKFile,
-  MKPlat: the same on Linux and Windows, share-delete opens, replacing renames); only running a shell command is here,
-  because mkrtl has no routine for it. }
+  MKPlat: the same on Linux and Windows, share-delete opens, replacing renames); running a shell command is MKRun's. }
 
 interface
 
@@ -27,7 +26,7 @@ function SysTempDirDefault: string;
 
 implementation
 
-uses MKFile, MKPlat{$IFDEF UNIX}, BaseUnix, Unix{$ENDIF};
+uses MKFile, MKPlat, MKRun{$IFDEF UNIX}, BaseUnix, Unix{$ENDIF};
 
 function ToHandle(Fd: LongInt): THandle;
 begin
@@ -76,21 +75,9 @@ begin
 end;
 
 function SysRun(const Cmd: string): Integer;
-{$IFDEF UNIX}
-var
-  St: Integer;
 begin
-  St := fpSystem(Cmd);
-  { fpSystem gives the wait status: the exit code is in the second byte }
-  if St < 0 then Result := -1
-  else if (St and $7F) = 0 then Result := (St shr 8) and $FF
-  else Result := 128 + (St and $7F);
+  Result := runShell(Cmd, 0);
 end;
-{$ELSE}
-begin
-  Result := ExecuteProcess(SysUtils.GetEnvironmentVariable('COMSPEC'), '/c ' + Cmd);
-end;
-{$ENDIF}
 
 function SysProcessID: Integer;
 begin

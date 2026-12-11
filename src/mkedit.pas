@@ -4,7 +4,7 @@ program mkedit;
   Free Pascal. Big files are edited through a sliding 64K window. }
 
 uses
-  SysUtils, Classes, BaseUnix, termio, Video, uKeys, uApp, uTermApp;
+  SysUtils, Classes, BaseUnix, termio, uScreen, uKeys, uApp, uTermApp;
 
 const
   USAGE =
@@ -46,10 +46,12 @@ begin
   end;
   failure := '';
   app := TTermApp.Create;
-  InitVideo;
-  KeysInit;
-  app.vCols := ScreenWidth;
-  app.vRows := ScreenHeight;
+  if not ScrOpen then begin
+    WriteLn(StdErr, 'mkedit: cannot open the terminal');
+    Halt(1);
+  end;
+  app.vCols := ScrW;
+  app.vRows := ScrH;
   try
     try
       app.LoadConfig;
@@ -63,8 +65,7 @@ begin
       on E: Exception do failure := E.ClassName + ': ' + E.Message;
     end;
   finally
-    KeysDone;
-    DoneVideo;
+    ScrClose;
   end;
   app.Free;
   files.Free;
