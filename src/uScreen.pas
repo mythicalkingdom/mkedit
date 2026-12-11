@@ -38,7 +38,7 @@ function ScrCharAt(x, y: Integer): Byte;
 
 implementation
 
-uses BaseUnix, TuiCell, TuiScreen, TuiTerm, MKCp437;
+uses BaseUnix, TuiCell, TuiKeys, TuiScreen, TuiTerm, MKCp437;
 
 var
   scr: TTuiScreen = nil;
@@ -80,6 +80,7 @@ end;
 function ScrOpen: Boolean;
 begin
   NeedScr;
+  TuiCtrlJIsKey := True;                     { ^J is go to line, not Enter }
   Result := scr.Open;
   if Result then begin
     fpSignal(SIGHUP, @OnHup);                { mktui would restore the terminal and halt; the editor saves first }
