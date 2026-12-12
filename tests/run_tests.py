@@ -60,13 +60,56 @@ def edit(env, content, *keys, name="a.txt", args=None, rows=None):
 
 # ------------------------------------------------------------------ basics
 @test
+def status_line_is_at_the_bottom_and_the_menu_bar_on_top(env):
+    env.write("a.txt", "hello\nworld\n")
+    s = env.start("a.txt", cols=100)
+    assert "File" in s.row(0) and "Help" in s.row(0), s.row(0)       # the menu bar is there without Esc
+    assert s.row(1).startswith("hello"), s.row(1)
+    b = s.bottom()
+    assert b.startswith(" INS  1:1") and "a.txt" in b and "/" not in b, b     # mode, line:column, the file without its folder
+    s.send(INS, 0.2); s.send(DOWN, 0.2)
+    assert s.bottom().startswith(" OVR  2:1"), s.bottom()
+
+@test
+def status_line_shows_help_after_marking_a_block(env):
+    env.write("a.txt", "one\ntwo\nthree\n")
+    s = env.start("a.txt", cols=100)
+    s.send(ctrl("k") + "b", 0.3)
+    assert "mark its end" in s.bottom(), s.bottom()
+    s.send(DOWN, 0.2); s.send(ctrl("k") + "k", 0.3)
+    b = s.bottom()
+    assert "copy" in b and "move" in b and "delete" in b, b
+    s.send("x", 0.3)                                                  # typing something else ends the hint
+    assert "copy" not in s.bottom(), s.bottom()
+
+@test
+def hidemenu_option_hides_the_bar_until_esc(env):
+    os.makedirs(os.path.join(env.home, ".config", "mkedit"))
+    with open(os.path.join(env.home, ".config", "mkedit", "mkedit.cfg"), "w") as f:
+        f.write("hidemenu = on\n")
+    env.write("a.txt", "hello\n")
+    s = env.start("a.txt", cols=100)
+    assert s.row(0).startswith("hello"), s.row(0)
+    s.send(ESC, 0.3)
+    assert "File" in s.row(0) and "Help" in s.row(0), s.row(0)
+
+@test
+def several_windows_get_title_rows(env):
+    env.write("a.txt", "one\ntwo\n")
+    s = env.start("a.txt")
+    eq(s.nwindows(), 1)
+    s.send(ctrl("o") + "h", 0.4)
+    eq(s.nwindows(), 2)
+    assert "a.txt" in s.row(s.title_rows()[0]), s.text()
+
+@test
 def startup_shows_file_and_status(env):
     env.write("a.txt", "hello world\nsecond\n")
     s = env.start("a.txt")
     assert "hello world" in s.row(1), s.text()
     st = s.stat()
     eq(st[0], 1); eq(st[1], 1)
-    assert st[2].startswith("IA"), st
+    assert st[2].startswith("A"), st
     assert st[4].endswith("a.txt")
 
 @test
@@ -509,8 +552,10 @@ def old_menu_letters_still_work_as_aliases(env):
     s = env.start("a.txt", "b.txt")
     s.send("Q", 0.2)
     s.send(ESC, 0.3); s.send("f", 0.3); s.send("u", 0.4)     # File, then U: no line in the menu any more
-    eq(read(env, "a.txt"), "a\n")
-    assert "b.txt" in s.text() and "a.txt" not in s.text(), s.text()
+    assert "Abandon" in s.text(), s.text()
+    s.send("y", 0.4)
+    eq(read(env, "b.txt"), "b\n")
+    assert "a.txt" in s.bottom() and "b.txt" not in s.bottom(), s.bottom()
 
 @test
 def find_a_command_filters_and_runs(env):
@@ -660,7 +705,7 @@ def split_windows_edit_both(env):
     s = env.start("a.txt")
     s.send(ctrl("o") + "h", 0.4)
     t = s.rows_text()
-    n = sum(1 for r in t if r.startswith("L "))
+    n = s.nwindows()
     eq(n, 2, "two status lines\n" + s.text())
     s.send(DOWN + DOWN + "X", 0.3)
     s.send(ctrl("o") + "n", 0.3)
@@ -674,11 +719,11 @@ def close_and_one_window(env):
     s = env.start("a.txt")
     s.send(ctrl("o") + "h", 0.3)
     s.send(ctrl("o") + "h", 0.3)
-    eq(sum(1 for r in s.rows_text() if r.startswith("L ")), 3)
+    eq(s.nwindows(), 3)
     s.send(ctrl("o") + "c", 0.3)
-    eq(sum(1 for r in s.rows_text() if r.startswith("L ")), 2)
+    eq(s.nwindows(), 2)
     s.send(ctrl("o") + "o", 0.3)
-    eq(sum(1 for r in s.rows_text() if r.startswith("L ")), 1)
+    eq(s.nwindows(), 1)
 
 @test
 def zoom_window(env):
@@ -686,9 +731,9 @@ def zoom_window(env):
     s = env.start("a.txt")
     s.send(ctrl("o") + "h", 0.3)
     s.send(ctrl("o") + "z", 0.3)
-    eq(sum(1 for r in s.rows_text() if r.startswith("L ")), 1)
+    eq(s.nwindows(), 1)
     s.send(ctrl("o") + "z", 0.3)
-    eq(sum(1 for r in s.rows_text() if r.startswith("L ")), 2)
+    eq(s.nwindows(), 2)
 
 # ------------------------------------------------------------------ macros, modes
 @test
@@ -854,7 +899,7 @@ def resize_keeps_working(env):
     s = env.start("a.txt")
     s.resize(40, 100)
     assert s.row(39).strip() == "" or True
-    eq(sum(1 for r in s.rows_text() if r.startswith("line")), 39)
+    eq(sum(1 for r in s.rows_text() if r.startswith("line")), 38)
     s.send(PGDN, 0.3)
     assert s.line_no() > 30
 
@@ -1014,11 +1059,11 @@ def grow_and_shrink_window(env):
     env.write("a.txt", "x\n")
     s = env.start("a.txt")
     s.send(ctrl("o") + "h", 0.4)
-    before = [i for i, r in enumerate(s.rows_text()) if r.startswith("L ")]
+    before = s.title_rows()
     s.send(ctrl("o") + "g", 0.3)
     s.send(UP + UP + UP, 0.3)
     s.send(ENTER, 0.3)
-    after = [i for i, r in enumerate(s.rows_text()) if r.startswith("L ")]
+    after = s.title_rows()
     eq(after[1], before[1] - 3, "the window's top edge moved up by three")
 
 @test
@@ -1031,19 +1076,19 @@ def kill_buffer_holds_several_deletions(env):
 def insert_mode_toggle_shown_in_status(env):
     env.write("a.txt", "x\n")
     s = env.start("a.txt")
-    assert s.stat()[2][0] == "I"
+    assert "INS" in s.bottom(), s.bottom()
     s.send(INS, 0.2)
-    assert s.stat()[2][0] == " ", s.stat()
+    assert "OVR" in s.bottom() and "INS" not in s.bottom(), s.bottom()
 
 @test
 def modified_marker_and_new_marker(env):
     env.write("a.txt", "x\n")
     s = env.start("a.txt")
-    assert "*" not in s.row(0)
+    assert "*" not in s.bottom()
     s.send("a", 0.2)
-    assert "*" in s.row(0)
+    assert "*" in s.bottom()
     s.send(SAVE, 0.4)
-    assert "*" not in s.row(0)
+    assert "*" not in s.bottom()
 
 @test
 def dos_command(env):
@@ -1082,7 +1127,7 @@ def kill_file_deletes_from_disk_but_stays_loaded(env):
     s.send(ctrl("k") + "z", 0.3)
     s.send("y", 0.4)
     assert not os.path.exists(env.path("a.txt"))
-    assert "keep me" in s.row(1) and "*" in s.row(0), s.text()
+    assert "keep me" in s.row(1) and "*" in s.bottom(), s.text()
     s.send(SAVE, 0.4)
     eq(read(env, "a.txt"), "keep me\n")
 
@@ -1267,18 +1312,18 @@ def joe_window_keys(env):
     env.write("a.txt", "x\n")
     s = env.start("a.txt")
     s.send(ctrl("k") + "o", 0.4)
-    eq(sum(1 for r in s.rows_text() if r.startswith("L ")), 2)
+    eq(s.nwindows(), 2)
     s.send(ctrl("k") + "i", 0.4)
-    eq(sum(1 for r in s.rows_text() if r.startswith("L ")), 1)
+    eq(s.nwindows(), 1)
 
 @test
 def joe_mark_unmodified(env):
     env.write("a.txt", "x\n")
     s = env.start("a.txt")
     s.send("abc", 0.2)
-    assert "*" in s.row(0)
+    assert "*" in s.bottom()
     s.send(alt("~"), 0.3)
-    assert "*" not in s.row(0), s.row(0)
+    assert "*" not in s.bottom(), s.bottom()
     s.send(alt("x"), 0.4)
     assert s.exited()
     eq(read(env, "a.txt"), "x\n")
@@ -1355,15 +1400,15 @@ def undo_to_saved_state_clears_modified_marker(env):
     s = env.start("a.txt")
     s.send("abc", 0.2)
     s.send(SAVE, 0.4)
-    assert "*" not in s.row(0)
+    assert "*" not in s.bottom()
     s.send("def", 0.2)
-    assert "*" in s.row(0)
+    assert "*" in s.bottom()
     s.send(UNDO, 0.3)
-    assert "*" not in s.row(0), s.row(0)
+    assert "*" not in s.bottom(), s.bottom()
     s.send(UNDO, 0.3)
-    assert "*" in s.row(0), "undone past the saved state"
+    assert "*" in s.bottom(), "undone past the saved state"
     s.send(REDO, 0.3)
-    assert "*" not in s.row(0)
+    assert "*" not in s.bottom()
 
 @test
 def new_edit_after_undo_drops_redo(env):
@@ -1427,7 +1472,7 @@ def compile_shows_log_and_jumps_to_first_error(env):
     t = s.text()
     assert "* Build Log *" in t and "x.c:3:12: error" in t, t
     # the editing window shows x.c with the cursor on the error line and column
-    st = [s.stat(y) for y in range(s.rows) if s.row(y).startswith("L ")]
+    st = s.stats()
     assert any(x and x[4].endswith("x.c") and x[0] == 3 and x[1] == 12 for x in st), st
 
 @test
@@ -1436,12 +1481,12 @@ def next_and_previous_error(env):
     s = env.start("x.c")
     s.send(F10, 0.4); s.send("sh build.sh\r", 1.5)
     s.send(alt("="), 0.6)
-    st = [s.stat(y) for y in range(s.rows) if s.row(y).startswith("L ")]
+    st = s.stats()
     assert any(x and x[4].endswith("y.pas") and x[0] == 3 and x[1] == 3 for x in st), st
     s.send(alt("="), 0.4)
     assert "No more errors" in s.text(), s.text()
     s.send(alt("-"), 0.6)
-    st = [s.stat(y) for y in range(s.rows) if s.row(y).startswith("L ")]
+    st = s.stats()
     assert any(x and x[4].endswith("x.c") and x[0] == 3 for x in st), st
 
 @test
@@ -1472,10 +1517,10 @@ def grep_jumps_to_first_match_and_lists_the_rest(env):
     s.send("needle\r", 1.5)
     t = s.text()
     assert "* Grep Log *" in t and "one.txt:2:needle here" in t, t
-    st = [s.stat(y) for y in range(s.rows) if s.row(y).startswith("L ")]
+    st = s.stats()
     assert any(x and x[4].endswith("one.txt") and x[0] == 2 for x in st), st
     s.send(alt("="), 0.6)
-    st = [s.stat(y) for y in range(s.rows) if s.row(y).startswith("L ")]
+    st = s.stats()
     assert any(x and x[4].endswith("two.txt") and x[0] == 1 for x in st), st
 
 @test
@@ -1511,10 +1556,10 @@ def error_formats_are_recognised(env):
                        "echo './g.go:4:9: undefined: x'\n")
     s = env.start("a.txt")
     s.send(F10, 0.4); s.send("sh b.sh\r", 1.2)
-    st = [s.stat(y) for y in range(s.rows) if s.row(y).startswith("L ")]
+    st = s.stats()
     assert any(x and x[4].endswith("p.py") and x[0] == 3 for x in st), st
     s.send(alt("="), 0.6)
-    st = [s.stat(y) for y in range(s.rows) if s.row(y).startswith("L ")]
+    st = s.stats()
     assert any(x and x[4].endswith("g.go") and x[0] == 4 and x[1] == 9 for x in st), st
 
 @test
@@ -1641,7 +1686,7 @@ def new_file_from_the_menu(env):
     env.write("a.txt", "A\n")
     s = env.start("a.txt")
     s.send(ESC, 0.3); s.send("f", 0.3); s.send("t", 0.4)
-    assert "(no name)" in s.row(0), s.row(0)
+    assert "(no name)" in s.bottom(), s.bottom()
     s.send("hi", 0.2)
     s.send(ctrl("k") + "p", 0.3)
     assert s.stat()[4].endswith("a.txt"), s.stat()

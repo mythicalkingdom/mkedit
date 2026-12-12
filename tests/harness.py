@@ -23,6 +23,11 @@ except ImportError:  # pragma: no cover
 ROWS, COLS = 25, 80
 
 
+def _title_row(row):
+    import re
+    return bool(re.match(r"^\s\S.*\s\d+:\d+$", row)) and ("  " in row)
+
+
 class Screen(pyte.Screen):
     """pyte chokes on a few private escape sequences that some Video/terminfo drivers emit."""
 
@@ -132,19 +137,38 @@ class Session:
     def bottom(self):
         return self.row(self.rows - 1)
 
-    def stat(self, y=0):
-        """Parse the status line of the window whose status row is y: (line, col, flags, kb, name)."""
+    def stat(self, y=None):
+        """Parse the status line (the bottom row, the current window) or the title row y of a window when
+        there are several: (line, col, flags, 0, name)."""
         import re as _re
+        if y is None or y == self.rows - 1:
+            row = self.row(self.rows - 1)
+            m = _re.match(r"\s*(INS|OVR)\s+(\d+):(\d+)\s+(?:([AWRB]+)\s+)?(.*)$", row)
+            if not m:
+                return None
+            name = _re.split(r"\s{2,}", m.group(5).strip())[0]
+            return int(m.group(2)), int(m.group(3)), (m.group(4) or ""), 0, name
         row = self.row(y)
-        m = _re.match(r"L (\d+)\s+C (\d+)\s", row)
+        m = _re.match(r"\s(.*?)\s+(\d+):(\d+)$", row)
         if not m:
             return None
-        flags = self.screen.buffer[y]
-        fl = "".join(flags[x].data for x in range(15, 22))
-        m2 = _re.match(r"\s*(\d+)K\s+(.*)$", "".join(flags[x].data for x in range(22, self.cols)).rstrip())
-        if not m2:
-            return None
-        return int(m.group(1)), int(m.group(2)), fl, int(m2.group(1)), m2.group(2)
+        return int(m.group(2)), int(m.group(3)), "", 0, m.group(1)
+
+    def stats(self):
+        """The status of the current window (bottom row) and of every window that has a title row."""
+        out = [self.stat()]
+        for y in range(1, self.rows - 1):
+            if _title_row(self.row(y)):
+                out.append(self.stat(y))
+        return [x for x in out if x]
+
+    def title_rows(self):
+        """The rows of the window titles (there are none with a single window)."""
+        return [y for y in range(1, self.rows - 1) if _title_row(self.row(y))]
+
+    def nwindows(self):
+        n = len(self.title_rows())
+        return n if n >= 2 else 1
 
     def line_no(self):
         st = self.stat()

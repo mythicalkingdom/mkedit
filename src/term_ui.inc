@@ -508,6 +508,7 @@ var
 
 begin
   chosen := cmNone;
+  inMenu := True;
   nvis := 0;
   while (nvis <= High(Menus)) and not Menus[nvis].hidden do Inc(nvis);
   Layout;
@@ -596,6 +597,7 @@ begin
       end;
     end;
   until False;
+  inMenu := False;
   if chosen <> cmNone then Execute(chosen);
 end;
 

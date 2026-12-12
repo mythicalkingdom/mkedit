@@ -10,7 +10,7 @@ uses
 
 const
   FileEditPrompt = 'File(s) to edit (a wildcard like *.c gives a pick list): <Esc = abort>';
-  VERSION = '0.1.7';
+  VERSION = '0.1.8';
   MAXWIN = 8;
 
 function ConfigDir: string;
@@ -82,6 +82,7 @@ type
     optInsert, optIndent, optWrap, optBox, optMatching, optSmart, optExpand, optTabsOut, optBackup: Boolean;
     optCutLine, optLineBefore: Boolean;
     optTrim, optEof, optDelJoin, optReturnSplit, optDelWs, optLastPrompt: Boolean;
+    optHideMenu: Boolean;     { the menu bar is shown only while the menus are in use (default: always shown) }
     killMax: Integer;
     buildCmd, buildCwd: string;
     buildDoc, grepDoc, errDoc: TDoc;
@@ -152,6 +153,14 @@ type
     procedure SavePrev;
     { --- shared state queries used by every front end --- }
     function StatusText(w: TWin): string;
+    function HdrRows: Integer;                 { rows above the text of each window: a title row when there are several windows, else none }
+    function WinRows(w: TWin): Integer;        { text rows of a window }
+    { the parts of the status line at the bottom of the screen }
+    function StatusMode: string;               { INS or OVR }
+    function StatusPos(w: TWin): string;       { line:column }
+    function StatusFlags: string;              { the modes that are on: A (auto indent) W (word wrap) R (recording) B (box) }
+    function StatusName(w: TWin; maxw: Integer): string;   { the file name, the path left off (or shortened) to fit maxw }
+    function StatusHint: string;               { abbreviated help for what was just done (a block was marked) }
     function BlockCols(d: TDoc; ln: Int64; out c1, c2: Integer): Boolean;
     function BlockRange(out l1: Int64; out c1: Integer; out l2: Int64; out c2: Integer): Boolean;
     { --- UI --- }
@@ -305,7 +314,7 @@ type
 
 implementation
 
-uses Math, DateUtils, StrUtils;
+uses Math, DateUtils, StrUtils, uHelpData;
 
 { ===================================================================== small classes }
 
@@ -565,7 +574,7 @@ var
   lo, hi: Int64;
 begin
   PinRange(w, lo, hi);
-  w.doc.Seek(w.top + w.h - 1, lo, hi);
+  w.doc.Seek(w.top + WinRows(w), lo, hi);
   w.line := w.doc.Seek(w.line, lo, hi);
   if w.top < 0 then w.top := 0;
 end;
@@ -605,7 +614,7 @@ procedure TApp.Adjust(w: TWin);
 var
   rows: Integer;
 begin
-  rows := w.h - 1;
+  rows := WinRows(w);
   if rows < 1 then rows := 1;
   if w.line < w.top then begin
     if w.top - w.line >= rows then w.top := w.line - rows div 2 else w.top := w.line;
@@ -705,6 +714,95 @@ begin
     else begin c1 := 0; c2 := MaxInt; end;
   end;
   Result := True;
+end;
+
+function TApp.HdrRows: Integer;
+begin
+  if (nwins > 1) and (not zoomed) then Result := 1 else Result := 0;
+end;
+
+function TApp.WinRows(w: TWin): Integer;
+begin
+  Result := w.h - HdrRows;
+  if Result < 1 then Result := 1;
+end;
+
+function TApp.StatusMode: string;
+begin
+  if optInsert then Result := 'INS' else Result := 'OVR';
+end;
+
+function TApp.StatusPos(w: TWin): string;
+begin
+  Result := IntToStr(w.line + 1) + ':' + IntToStr(w.col + 1);
+end;
+
+function TApp.StatusFlags: string;
+begin
+  Result := '';
+  if optIndent then Result := Result + 'A';
+  if optWrap then Result := Result + 'W';
+  if recording then Result := Result + 'R';
+  if optBox then Result := Result + 'B';
+end;
+
+{ The name of the file without its folder; when even that is too long, the end of it behind "..". }
+function TApp.StatusName(w: TWin; maxw: Integer): string;
+var
+  nm, mark: string;
+begin
+  nm := w.doc.Name;
+  if nm = '' then nm := '(no name)'
+  else nm := ExtractFileName(nm);
+  if w.doc.Modified then mark := '*' else mark := '';
+  if w.doc.NewFile then nm := nm + ' (new)';
+  Result := mark + nm;
+  if Length(Result) > maxw then begin
+    if maxw < 4 then Result := Copy(Result, 1, maxw)
+    else Result := '..' + Copy(Result, Length(Result) - maxw + 3, MaxInt);
+  end;
+end;
+
+{ the first of the keys of a command, as the help screen writes them (^KC, F8, @A ...) }
+function FirstKeyOf(map: TStringList; c: TCmd): string;
+var
+  l: TStringList;
+  i: Integer;
+begin
+  Result := '';
+  l := TStringList.Create;
+  try
+    l.StrictDelimiter := True;
+    l.Delimiter := ',';
+    l.DelimitedText := KeysFor(map, c);
+    if l.Count = 0 then Exit;
+    Result := Trim(l[0]);
+    for i := 0 to l.Count - 1 do          { QEdit's own keys (^KC) are preferred }
+      if (Length(Trim(l[i])) > 0) and (Trim(l[i])[1] = '^') then begin Result := Trim(l[i]); Break; end;
+  finally
+    l.Free;
+  end;
+end;
+
+function TApp.StatusHint: string;
+var
+  l1, l2: Int64;
+  c1, c2: Integer;
+begin
+  Result := '';
+  if nwins = 0 then Exit;
+  if (bKind <> bkNone) and (bDoc = CD) and (bHalf = 1) then
+    Result := 'Block start marked: go to the end, then ' + FirstKeyOf(bindMap, cmMarkBlockEnd)
+  else if (bKind <> bkNone) and (bDoc = CD) and (bHalf = 2) then
+    Result := 'Block end marked: go to the start, then ' + FirstKeyOf(bindMap, cmMarkBlockBegin)
+  else if BlockRange(l1, c1, l2, c2) and (bDoc = CD) and
+          (lastCmd in [cmNone, cmMarkBlockEnd, cmMarkBlockBegin, cmMarkLine, cmMarkColumn, cmMarkCharacter, cmSelectAll, cmDropAnchor,
+                       cmCursorUp, cmCursorDown, cmCursorLeft, cmCursorRight, cmPageUp, cmPageDown, cmBegLine, cmEndLine,
+                       cmBegFile, cmEndFile, cmGotoLine, cmGotoBlockBeg, cmGotoBlockEnd]) and (lastCmd <> cmNone) then
+    Result := 'Block: ' + FirstKeyOf(bindMap, cmCopyBlock) + ' copy  ' + FirstKeyOf(bindMap, cmMoveBlock) + ' move  ' +
+              FirstKeyOf(bindMap, cmDeleteBlock) + ' delete  ' + FirstKeyOf(bindMap, cmUnmarkBlock) + ' unmark';
+  if (Result = '') and recording then
+    Result := 'Recording a macro: ' + FirstKeyOf(bindMap, cmMacroRecord) + ' stops';
 end;
 
 function TApp.StatusText(w: TWin): string;
@@ -1133,6 +1231,7 @@ begin
       else if k = 'lineblockbefore' then optLineBefore := BoolVal(v)
       else if k = 'trimblanks' then optTrim := BoolVal(v)
       else if k = 'eofmarker' then optEof := BoolVal(v)
+      else if k = 'hidemenu' then optHideMenu := BoolVal(v)
       else if k = 'delchjoin' then optDelJoin := BoolVal(v)
       else if k = 'returnsplit' then optReturnSplit := BoolVal(v)
       else if k = 'delrtwordblanks' then optDelWs := BoolVal(v)

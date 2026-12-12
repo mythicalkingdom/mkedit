@@ -205,7 +205,7 @@ begin
       { show the message's line in the log window }
       for i := 0 to nwins - 1 do
         if wins[i].doc = errDoc then begin
-          rows := wins[i].h - 1;
+          rows := WinRows(wins[i]);
           wins[i].line := ln;
           if (ln < wins[i].top) or (ln >= wins[i].top + rows) then wins[i].top := Max(0, ln - rows div 2);
         end;

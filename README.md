@@ -63,6 +63,7 @@ The QEdit help screen's keys are all there (`@` = Alt, `^` = Ctrl, `#` = Shift):
 | windows | `^OH` split, `^ON/^OP` next/previous, `^OG/^OS` grow/shrink (arrow keys, any other key ends), `^OZ` zoom, `^OC` close, `^OO` one |
 | search | `^QF` find, `^QA` find and replace (`Y/N/O/G/Q`), `^L` repeat, `@F3` match bracket; options `I` ignore case, `W` words, `B` backward, `N` no ask |
 | modes | `Ins`, `^QI` auto indent, `^OW` word wrap, `^OR` right margin, `#F1` box drawing, `^QT` smart tabs, `@V` tab expansion, `@I` tabs out; `Esc O E` enter matching |
+| screen | the menu bar is always on the top row (`hidemenu = on` in `mkedit.cfg` hides it until `Esc`); the status line is the bottom row: `INS`/`OVR`, line:column, the modes on (A auto indent, W word wrap, R recording, B box), the file name (`*` when changed), then messages and short help (after marking a block it lists copy / move / delete) |
 | menus | `Esc`, then the letter of the menu and of the item (`Esc F S` saves): File, Edit, Select (`L`), Search, Go, Tools, Window, Options, Help. `@F` opens File, `@P` and `@Q` the Print and Quit menus of QEdit (not in the bar). The old QEdit letters still work in the new menus. `F1` is help; typing there (or Help, Find a command) lists every command: type words to narrow it, `Enter` runs it |
 
 Keys borrowed from the Unix editor **JOE** where mkedit had none: `^K L` goto line, `^K U` beginning of

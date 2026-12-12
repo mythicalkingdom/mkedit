@@ -23,10 +23,14 @@ var
 type
   TTermApp = class(TApp)
   public
+    inMenu: Boolean;
     procedure DrawAll;
     procedure DrawWin(i: Integer);
     procedure DrawTextLine(w: TWin; y: Integer; ln: Int64);
-    procedure DrawMessage;
+    procedure DrawStatus;
+    procedure DrawBarIdle;
+    function TopRow: Integer;
+    procedure UpdateArea;
     procedure CheckResize;
     procedure Run;
     procedure SaveColors;
@@ -119,33 +123,93 @@ begin
   end;
 end;
 
+{ the screen: the menu bar (unless it is hidden), the windows, the status line at the bottom }
+function TTermApp.TopRow: Integer;
+begin
+  if optHideMenu then Result := 0 else Result := 1;
+end;
+
+procedure TTermApp.UpdateArea;
+begin
+  vCols := ScrW;
+  vRows := ScrH - TopRow - 1;
+  if vRows < 3 then vRows := 3;
+end;
+
 procedure TTermApp.DrawWin(i: Integer);
 var
   w: TWin;
-  r, rows: Integer;
+  r, rows, hdr, y0: Integer;
   fg, bg: Byte;
-  st: string;
+  nm: string;
 begin
   w := wins[i];
   if zoomed and (i <> cur) then Exit;
-  if (nwins > 1) and (not zoomed) and (w.y >= ScrH) then Exit;
-  rows := w.h - 1;
+  y0 := TopRow + w.y;
+  if (nwins > 1) and (not zoomed) and (y0 >= ScrH - 1) then Exit;
+  hdr := HdrRows;
+  rows := WinRows(w);
   SyncWin(w);
-  if i = cur then begin fg := cStatFg; bg := cStatBg; end else begin fg := cStatOffFg; bg := cStatOffBg; end;
-  ScrFill(0, w.y, ScrW, 32, fg, bg);
-  st := StatusText(w);
-  ScrPutsN(0, w.y, st, ScrW, fg, bg);
-  for r := 0 to rows - 1 do DrawTextLine(w, w.y + 1 + r, w.top + r);
+  if hdr > 0 then begin               { several windows: a title row for each, the current one lit }
+    if i = cur then begin fg := cStatFg; bg := cStatBg; end else begin fg := cStatOffFg; bg := cStatOffBg; end;
+    ScrFill(0, y0, ScrW, 32, fg, bg);
+    nm := StatusName(w, ScrW - 14);
+    ScrPutsN(1, y0, nm, ScrW - 2, fg, bg);
+    nm := StatusPos(w);
+    ScrPutsN(ScrW - Length(nm) - 1, y0, nm, Length(nm), fg, bg);
+  end;
+  for r := 0 to rows - 1 do
+    if y0 + hdr + r < ScrH - 1 then DrawTextLine(w, y0 + hdr + r, w.top + r);
 end;
 
-procedure TTermApp.DrawMessage;
+{ The status line, the last row: INS/OVR, line:column, the modes, the file, then the message or the help for what was just done. }
+procedure TTermApp.DrawStatus;
 var
-  s: string;
+  y, x, nw: Integer;
+  mode, pos, fl, nm, stext, bar: string;
+  fg, bg: Byte;
 begin
-  if msgText = '' then Exit;
-  s := ' ' + msgText + ' ';
-  ScrFill(0, ScrH - 1, ScrW, 32, cMsgFg, cMsgBg);
-  ScrPutsN(0, ScrH - 1, s, ScrW, cMsgFg, cMsgBg);
+  y := ScrH - 1;
+  fg := cStatFg; bg := cStatBg;
+  ScrFill(0, y, ScrW, 32, fg, bg);
+  mode := StatusMode;
+  pos := StatusPos(CW);
+  fl := StatusFlags;
+  bar := ' ' + mode + '  ' + pos;
+  if fl <> '' then bar := bar + '  ' + fl;
+  bar := bar + '  ';
+  x := ScrPutsN(0, y, bar, ScrW, fg, bg);
+  nw := ScrW div 3;
+  if nw < 14 then nw := 14;
+  nm := StatusName(CW, nw);
+  x := ScrPutsN(x, y, nm, ScrW - x, 15, bg);
+  { the rest of the line: what happened, or help }
+  if msgText <> '' then begin stext := msgText; fg := cMsgFg; bg := cMsgBg; end
+  else begin stext := StatusHint; fg := cStatFg; bg := cStatBg; end;
+  if (stext <> '') and (x + 3 < ScrW) then begin
+    ScrFill(x + 1, y, ScrW - x - 1, 32, fg, bg);
+    ScrPutsN(x + 2, y, stext, ScrW - x - 3, fg, bg);
+  end;
+end;
+
+procedure TTermApp.DrawBarIdle;
+var
+  i, x, nvis, j: Integer;
+  t: string;
+begin
+  nvis := 0;
+  while (nvis <= High(Menus)) and not Menus[nvis].hidden do Inc(nvis);
+  ScrFill(0, 0, ScrW, 32, cMenuFg, cMenuBg);
+  x := 1;
+  for i := 0 to nvis - 1 do begin
+    t := ' ' + Menus[i].title + ' ';
+    ScrPutsN(x - 1, 0, t, ScrW, cMenuFg, cMenuBg);
+    j := Pos(LowerCase(Menus[i].hot), LowerCase(Menus[i].title));
+    if j > 0 then ScrAttr(x + j - 1, 0, 1, cHotFg, cMenuBg);
+    Inc(x, Length(Menus[i].title) + 2);
+  end;
+  t := 'Esc = menus';
+  if x + Length(t) + 2 < ScrW then ScrPutsN(ScrW - Length(t) - 1, 0, t, Length(t), 8, cMenuBg);
 end;
 
 procedure TTermApp.DrawAll;
@@ -156,7 +220,8 @@ begin
   for i := 0 to nwins - 1 do
     if i <> cur then DrawWin(i);
   DrawWin(cur);     { last: leaves the cursor's document positioned for editing }
-  DrawMessage;
+  if (TopRow = 1) and (not inMenu) then DrawBarIdle;
+  DrawStatus;
 end;
 
 procedure TTermApp.CheckResize;
@@ -166,12 +231,11 @@ end;
 
 procedure TTermApp.Refresh;
 begin
-  vCols := ScrW;
-  vRows := ScrH;
+  UpdateArea;
   Relayout;
   Adjust(CW);
   DrawAll;
-  ScrCursor(CW.col - CW.left, CW.y + 1 + (CW.line - CW.top), not optInsert);
+  ScrCursor(CW.col - CW.left, TopRow + CW.y + HdrRows + (CW.line - CW.top), not optInsert);
   ScrFlush;
 end;
 

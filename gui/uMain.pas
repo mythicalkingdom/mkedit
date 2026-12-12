@@ -988,7 +988,7 @@ var
   W: TWin;
 begin
   W := App.wins[Pane];
-  Result := Rect(Editor.Width - SbW, (W.y + 1) * LineH, Editor.Width, (W.y + W.h) * LineH);
+  Result := Rect(Editor.Width - SbW, (W.y + App.HdrRows) * LineH, Editor.Width, (W.y + W.h) * LineH);
 end;
 
 function TMainForm.ThumbRect(Pane: Integer): TRect;
@@ -1001,7 +1001,7 @@ var
 begin
   R := SbRect(Pane);
   W := App.wins[Pane];
-  Rows := W.h - 1;
+  Rows := App.WinRows(W);
   Est := Max(W.doc.EstimatedLines, 1);
   H := R.Bottom - R.Top;
   Th := Max(S_(28), Round(H * Min(1.0, Rows / Est)));
@@ -1021,32 +1021,36 @@ var
   S, Cells, Nm, Pos_: String;
   HasBlk, Cur: Boolean;
   Th: TRect;
-  Px: Integer;
+  Px, Hdr: Integer;
 begin
   W := App.wins[I];
   D := W.doc;
   App.SyncWin(W);
   Py := W.y * LineH;
-  Rows := W.h - 1;
+  Hdr := App.HdrRows;
+  Rows := App.WinRows(W);
   X0 := GutterW;
   Cols := App.vCols;
   Cur := I = App.cur;
   Bitmap.ClipRect := Rect(0, Py, Editor.Width, Py + W.h * LineH);
-  { header: the file }
-  Bitmap.FillRect(0, Py, Editor.Width, Py + LineH, Pix(Theme.Panel), dmSet);
-  Bitmap.FontName := SansName;
-  Bitmap.FontHeight := Max(S_(12), FontPx - S_(2));
-  Nm := D.Name;
-  if Nm = '' then Nm := '(no name)';
-  if D.NewFile and (D.Name <> '') then Nm := Nm + '  (new)';
-  Bitmap.TextOut(S_(10), Py + (LineH - Bitmap.TextSize('Mg').cy) div 2, Nm, Pix(Theme.Text));
-  if D.Modified then
-    Bitmap.FillEllipseAntialias(S_(10) + Bitmap.TextSize(Nm).cx + S_(10), Py + LineH div 2, S_(3), S_(3), Pix(Theme.Accent));
-  Pos_ := 'Ln ' + IntToStr(W.line + 1) + ', Col ' + IntToStr(W.col + 1);
-  Bitmap.TextOut(Editor.Width - SbW - Bitmap.TextSize(Pos_).cx - S_(10), Py + (LineH - Bitmap.TextSize('Mg').cy) div 2,
-                 Pos_, Pix(Theme.Muted));
-  if Cur then Bitmap.FillRect(0, Py, S_(3), Py + LineH, Pix(Theme.Accent), dmSet);
-  if I > 0 then Bitmap.HorizLine(0, Py, Editor.Width, Pix(Theme.Line), dmSet);
+  { several windows: a title row for each; one window has the status bar at the bottom of the screen }
+  if Hdr > 0 then
+    begin
+    Bitmap.FillRect(0, Py, Editor.Width, Py + LineH, Pix(Theme.Panel), dmSet);
+    Bitmap.FontName := SansName;
+    Bitmap.FontHeight := Max(S_(12), FontPx - S_(2));
+    Nm := ExtractFileName(D.Name);
+    if Nm = '' then Nm := '(no name)';
+    if D.NewFile and (D.Name <> '') then Nm := Nm + '  (new)';
+    Bitmap.TextOut(S_(10), Py + (LineH - Bitmap.TextSize('Mg').cy) div 2, Nm, Pix(Theme.Text));
+    if D.Modified then
+      Bitmap.FillEllipseAntialias(S_(10) + Bitmap.TextSize(Nm).cx + S_(10), Py + LineH div 2, S_(3), S_(3), Pix(Theme.Accent));
+    Pos_ := App.StatusPos(W);
+    Bitmap.TextOut(Editor.Width - SbW - Bitmap.TextSize(Pos_).cx - S_(10), Py + (LineH - Bitmap.TextSize('Mg').cy) div 2,
+                   Pos_, Pix(Theme.Muted));
+    if Cur then Bitmap.FillRect(0, Py, S_(3), Py + LineH, Pix(Theme.Accent), dmSet);
+    if I > 0 then Bitmap.HorizLine(0, Py, Editor.Width, Pix(Theme.Line), dmSet);
+    end;
   { the lines }
   Bitmap.FontName := MonoName;
   Bitmap.FontHeight := FontPx;
@@ -1055,7 +1059,7 @@ begin
   for R := 0 to Rows - 1 do
     begin
     Ln := W.top + R;
-    Px := Py + (R + 1) * LineH;
+    Px := Py + (R + Hdr) * LineH;
     if Cur and (Ln = W.line) then
       Bitmap.FillRect(0, Px, Editor.Width - SbW, Px + LineH, Pix(Theme.CurLine), dmSet);
     if D.LastLineKnown and (Ln > D.LastLine) then
@@ -1093,7 +1097,7 @@ begin
       begin
       Ln := W.top + R;
       if D.LastLineKnown and (Ln > D.LastLine) then Break;
-      Px := Py + (R + 1) * LineH;
+      Px := Py + (R + Hdr) * LineH;
       Bitmap.FontHeight := Max(S_(11), FontPx - S_(2));
       Pos_ := IntToStr(Ln + 1);
       LnW := Bitmap.TextSize(Pos_).cx;
@@ -1108,7 +1112,7 @@ begin
   if Cur and CaretOn and Self.Active and (W.line >= W.top) and (W.line < W.top + Rows) and (W.col >= W.left) then
     begin
     X1 := X0 + Round((W.col - W.left) * CharW);
-    Px := Py + (W.line - W.top + 1) * LineH;
+    Px := Py + (W.line - W.top + Hdr) * LineH;
     if App.optInsert then Bitmap.FillRect(X1, Px + S_(1), X1 + Max(2, S_(2)), Px + LineH - S_(1), Pix(Theme.Caret), dmSet)
     else Bitmap.Rectangle(X1, Px + S_(1), X1 + Round(CharW), Px + LineH - S_(1), Pix(Theme.Caret), dmSet);
     end;
@@ -1143,9 +1147,9 @@ var
   Row: Integer;
 begin
   W := App.wins[Pane];
-  Row := (Y div LineH) - W.y - 1;
+  Row := (Y div LineH) - W.y - App.HdrRows;
   if Row < 0 then Row := 0;
-  if Row > W.h - 2 then Row := W.h - 2;
+  if Row > App.WinRows(W) - 1 then Row := App.WinRows(W) - 1;
   Ln := W.top + Row;
   Col := W.left + Round((X - GutterW) / CharW);
   if Col < 0 then Col := 0;
@@ -1176,7 +1180,7 @@ var
 begin
   W := App.wins[Pane];
   Est := Max(W.doc.EstimatedLines, 1);
-  Nt := Round(Frac * Max(1, Est - (W.h - 1)));
+  Nt := Round(Frac * Max(1, Est - App.WinRows(W)));
   ScrollPane(Pane, Nt - W.top);
 end;
 
@@ -1191,7 +1195,7 @@ begin
   if App.Busy or App.Waiting then Exit;
   Editor.SetFocus;
   P := PaneAt(Y);
-  if (Button = mbLeft) and (X >= Editor.Width - SbW) and (Y >= (App.wins[P].y + 1) * LineH) then
+  if (Button = mbLeft) and (X >= Editor.Width - SbW) and (Y >= (App.wins[P].y + App.HdrRows) * LineH) then
     begin
     SbDrag := P;
     ScrollTo(P, Max(0.0, Min(1.0, (Y - SbRect(P).Top) / Max(1, SbRect(P).Bottom - SbRect(P).Top))));
@@ -1262,8 +1266,8 @@ begin
   W := App.wins[DragPane];
   HitText(DragPane, X, Y, Ln, Col);
   { dragging past the top or bottom scrolls }
-  if Y < (W.y + 1) * LineH then Ln := Max(0, W.top - 1)
-  else if Y >= (W.y + W.h) * LineH then Ln := W.top + (W.h - 1);
+  if Y < (W.y + App.HdrRows) * LineH then Ln := Max(0, W.top - 1)
+  else if Y >= (W.y + W.h) * LineH then Ln := W.top + App.WinRows(W);
   App.cur := DragPane;
   App.MouseDrag(Ln, Col, ssAlt in Shift);
   W.scrolled := False;
@@ -1421,8 +1425,9 @@ end;
 
 procedure TMainForm.StatusRedraw(Sender: TObject; Bitmap: TBGRABitmap);
 var
-  LeftS, RightS: String;
-  I: Integer;
+  Fixed, Msg, RightS, Nm: String;
+  X, Wd, Ty: Integer;
+  Col: TBGRAPixel;
 begin
   Bitmap.Fill(Pix(Theme.Panel));
   Bitmap.HorizLine(0, 0, StatusBar.Width, Pix(Theme.Line), dmSet);
@@ -1431,21 +1436,31 @@ begin
   Bitmap.FontName := SansName;
   Bitmap.FontHeight := S_(14);
   Bitmap.FontStyle := [];
-  LeftS := App.msgText;
-  if LeftS = '' then LeftS := App.CD.Name;
-  RightS := '';
-  if App.recording then RightS := 'REC   ';
-  if App.optInsert then RightS := RightS + 'INS' else RightS := RightS + 'OVR';
-  if App.optIndent then RightS := RightS + '   AUTOINDENT';
-  if App.optWrap then RightS := RightS + '   WRAP';
-  if App.optBox then RightS := RightS + '   BOX';
-  RightS := RightS + '   UTF-8';
+  Ty := S_(5);
+  { INS / OVR, line:column, the modes that are on, the file (the folder left off) }
+  Fixed := App.StatusMode + '   ' + App.StatusPos(App.CW);
+  if App.StatusFlags <> '' then Fixed := Fixed + '   ' + App.StatusFlags;
+  X := S_(12);
+  Bitmap.TextOut(X, Ty, Fixed, Pix(Theme.Muted));
+  Inc(X, Bitmap.TextSize(Fixed).cx + S_(24));
+  Nm := App.StatusName(App.CW, 60);
+  Bitmap.TextOut(X, Ty, Nm, Pix(Theme.Text));
+  Inc(X, Bitmap.TextSize(Nm).cx + S_(24));
+  { the right side: the file's kind and size }
+  RightS := 'UTF-8';
   if App.CD.Eol = eolCRLF then RightS := RightS + '   CRLF' else RightS := RightS + '   LF';
-  RightS := RightS + '   ' + IntToStr(App.CD.WindowBytes div 1024) + 'K in memory';
-  if App.msgText <> '' then Bitmap.TextOut(S_(12), S_(5), LeftS, Pix(Theme.Accent))
-  else Bitmap.TextOut(S_(12), S_(5), LeftS, Pix(Theme.Muted));
-  I := Bitmap.TextSize(RightS).cx;
-  Bitmap.TextOut(StatusBar.Width - I - S_(12), S_(5), RightS, Pix(Theme.Muted));
+  RightS := RightS + '   ' + IntToStr(App.CD.WindowBytes div 1024) + 'K';
+  Wd := Bitmap.TextSize(RightS).cx;
+  Bitmap.TextOut(StatusBar.Width - Wd - S_(12), Ty, RightS, Pix(Theme.Muted));
+  { what happened, or help for what was just done; it takes the room that is left }
+  if App.msgText <> '' then begin Msg := App.msgText; Col := Pix(Theme.Accent); end
+  else begin Msg := App.StatusHint; Col := Pix(Theme.Muted); end;
+  if Msg <> '' then
+    begin
+    Bitmap.ClipRect := Rect(X, 0, StatusBar.Width - Wd - S_(24), StatusBar.Height);
+    Bitmap.TextOut(X, Ty, Msg, Col);
+    Bitmap.NoClip;
+    end;
 end;
 
 { ------------------------------------------------------------------ start up, test hooks }

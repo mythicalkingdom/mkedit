@@ -50,8 +50,7 @@ begin
     WriteLn(StdErr, 'mkedit: cannot open the terminal');
     Halt(1);
   end;
-  app.vCols := ScrW;
-  app.vRows := ScrH;
+  app.UpdateArea;
   try
     try
       app.LoadConfig;

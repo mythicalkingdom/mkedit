@@ -47,7 +47,7 @@ begin
     cmBegFile: DoBegEndFile(False);
     cmEndFile: DoBegEndFile(True);
     cmBegScreen: begin CW.line := CW.top; GoLine(CW.line); end;
-    cmEndScreen: begin GoLine(CW.top + CW.h - 2); end;
+    cmEndScreen: begin GoLine(CW.top + WinRows(CW) - 1); end;
     cmGotoBlockBeg: DoGotoBlock(False);
     cmGotoBlockEnd: DoGotoBlock(True);
     cmGotoLine: DoGotoLine;

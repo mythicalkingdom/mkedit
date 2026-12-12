@@ -760,7 +760,7 @@ var
   n: Integer;
   target: Int64;
 begin
-  n := CW.h - 2;
+  n := WinRows(CW) - 1;
   if half then n := n div 2;
   if n < 1 then n := 1;
   SavePrev;
@@ -786,7 +786,7 @@ var
   rows: Integer;
   n: Int64;
 begin
-  rows := CW.h - 1;
+  rows := WinRows(CW);
   if dir < 0 then begin
     { text moves down: view goes towards the start of the file }
     if CW.top = 0 then Exit;
@@ -809,7 +809,7 @@ procedure TApp.PlaceScreen(mode: Integer);
 var
   rows: Integer;
 begin
-  rows := CW.h - 1;
+  rows := WinRows(CW);
   case mode of
     0: CW.top := CW.line;
     1: CW.top := CW.line - rows div 2;
