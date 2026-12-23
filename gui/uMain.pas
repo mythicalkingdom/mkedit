@@ -403,6 +403,9 @@ begin
     for I := 0 to High(uDefs.Menus[M].items) do
       AddCmd(Q, uDefs.Menus[M].items[I].text, uDefs.Menus[M].items[I].cmd, uDefs.Menus[M].items[I].hot);
     end;
+  { the font dialog is also in Options, where the other settings are }
+  for I := 0 to High(Defs) do
+    if Defs[I].Title = 'Options' then AddG(I, 'Editor font…', '', gFontPick);
   { this program's own }
   Q := NewMenu('View', 'V');
   AddG(Q, 'Larger text', 'Ctrl++', gFontBigger);
