@@ -105,8 +105,8 @@ def markdown_preview_pane_opens_beside_the_editor(env):
     d = gui(env, ["a.md"], extra=["--dialog", "markdown"])
     eq(d["mdpreview"], "1")
     eq(d["lines"][:1], ["# Title"])
-    d = gui(env, ["a.md"])
-    eq(d["mdpreview"], "0")
+    d = gui(env, ["a.md"])          # it was left open: it comes back open
+    eq(d["mdpreview"], "1")
 
 @test
 def typing_and_enter(env):

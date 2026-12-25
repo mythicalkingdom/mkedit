@@ -17,6 +17,7 @@ type
     FBase: string;
     FTruncated: Boolean;
     procedure LinkClicked(Sender: TObject; const URL: string);
+    procedure Dress;
   public
     SansName: string;                    { the font of the text (set before the first text is given) }
     constructor Create(AOwner: TComponent); override;
@@ -56,6 +57,45 @@ begin
   if (Pos('http://', URL) = 1) or (Pos('https://', URL) = 1) or (Pos('mailto:', URL) = 1) then OpenURL(URL);
 end;
 
+{ what the importer leaves plain: a line round every table cell, a grey ground under code }
+procedure TMdPreview.Dress;
+var
+  i, first, last: Integer;
+  tp: TTableProps;
+  s: TStyleDef;
+begin
+  i := 0;
+  while i < FMd.ParaCount do
+    begin
+    if FMd.InTable(i) and FMd.TableExtent(i, first, last) then
+      begin
+      tp := FMd.TableProps(i);
+      if not tp.Borders then
+        begin
+        tp.Borders := True;
+        FMd.SetTableProps(i, tp);
+        end;
+      i := last + 1;
+      end
+    else
+      Inc(i);
+    end;
+  if FMd.FindStyle('Preformatted', i) then
+    begin
+    s := FMd.StyleAt(i);
+    s.Para.Has := s.Para.Has + [pfShade];
+    s.Para.V.Shade := $F0F0F0;
+    FMd.DefineStyle(s);
+    end;
+  if FMd.FindStyle('Code', i) then
+    begin
+    s := FMd.StyleAt(i);
+    s.Char.Has := s.Char.Has + [cfHighlight];
+    s.Char.Highlight := HighlightOn or $EEEEEE;
+    FMd.DefineStyle(s);
+    end;
+end;
+
 procedure TMdPreview.SetMarkdown(const AText, ABaseDir: string; Truncated: Boolean);
 var
   at: TCharAttrs;
@@ -74,6 +114,7 @@ begin
   finally
     warn.Free;
   end;
+  Dress;
   at := FMd.DefaultAttrs;
   at.FontName := SansName;
   at.SizeHalfPt := 22;

@@ -310,7 +310,7 @@ begin
   MdPane := TMdPreview.Create(Self);
   MdPane.Parent := Self;
   MdPane.Align := alRight;
-  MdPane.Width := S_(520);
+  if App.gMdWidth > 0 then MdPane.Width := S_(App.gMdWidth) else MdPane.Width := S_(520);
   MdPane.Visible := False;
   MdSplit := TSplitter.Create(Self);
   MdSplit.Parent := Self;
@@ -727,6 +727,8 @@ begin
   UpdateConfigLine('gui.font', MonoName);
   if Dark then UpdateConfigLine('gui.theme', 'dark') else UpdateConfigLine('gui.theme', 'light');
   if App.gLineNums then UpdateConfigLine('gui.linenumbers', '1') else UpdateConfigLine('gui.linenumbers', '0');
+  if MdPane.Visible then UpdateConfigLine('gui.mdpreview', '1') else UpdateConfigLine('gui.mdpreview', '0');
+  if MdPane.Width > 0 then UpdateConfigLine('gui.mdwidth', IntToStr(Round(MdPane.Width / Sc)));
   if WindowState = wsNormal then
     begin
     UpdateConfigLine('gui.width', IntToStr(Width));
@@ -907,6 +909,7 @@ begin
   if MdPane.Visible then MdTick(nil) else MdTimer.Enabled := False;
   UpdateView;
   RedrawAll;
+  SaveSettings;
 end;
 
 procedure TMainForm.MdTick(Sender: TObject);
@@ -1533,6 +1536,7 @@ begin
   UpdateView;
   AfterKey;
   Tm('first view');
+  if App.gMdOn and not MdPane.Visible then MdToggle;
   if Cmd.MenuN >= 0 then
     begin
     OpenMenu(Min(Cmd.MenuN, High(MenuDefs)));
@@ -1616,7 +1620,7 @@ begin
       'about': DoGuiCmd(gAbout);
       'keys': DoGuiCmd(gKeys);
       'font': DoGuiCmd(gFontPick);
-      'markdown': DoGuiCmd(gMdPreview);
+      'markdown': if not MdPane.Visible then DoGuiCmd(gMdPreview);
       'colors': DoGuiCmd(gColorsPick);
       'find': begin Ev := 'IW'; FindReplaceDialog(Self, Theme, False, Fp, Fr, Ev); end;
       'replace': begin Ev := 'I'; Fp := 'foo'; Fr := 'bar'; FindReplaceDialog(Self, Theme, True, Fp, Fr, Ev); end;

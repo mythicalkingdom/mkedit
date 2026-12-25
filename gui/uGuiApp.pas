@@ -63,6 +63,8 @@ type
     gDark, gLineNums, gSessionOn: Boolean;
     gKeymap: String;
     gWinW, gWinH: Integer;
+    gMdOn: Boolean;              { the Markdown preview is open }
+    gMdWidth: Integer;           { its width in 96 dpi pixels, 0 = the default }
     gColors: TStringList;        { 'dark.text=#RRGGBB' }
     gSession: TStringList;       { 'path|line' }
     constructor Create;
@@ -385,7 +387,8 @@ begin
   Result := True;
 end;
 
-{ gui.font, gui.fontsize, gui.theme, gui.linenumbers, gui.keymap, gui.width, gui.height,
+{ gui.mdpreview = 1 (the Markdown preview is open), gui.mdwidth,
+  gui.font, gui.fontsize, gui.theme, gui.linenumbers, gui.keymap, gui.width, gui.height,
   gui.light.NAME / gui.dark.NAME = #RRGGBB, gui.session.N = path|line }
 function TGuiApp.ConfigLine(const k, v: string): Boolean;
 var
@@ -405,6 +408,8 @@ begin
     gKeymap := LowerCase(v);
     if gKeymap = 'cua' then ApplyBindings(CuaOverlay);
     end
+  else if k = 'gui.mdpreview' then gMdOn := (v = '1') or SameText(v, 'on')
+  else if (k = 'gui.mdwidth') and (N >= 150) and (N <= 4000) then gMdWidth := N
   else if (k = 'gui.width') and (N > 300) then gWinW := N
   else if (k = 'gui.height') and (N > 200) then gWinH := N
   else if (Copy(k, 1, 10) = 'gui.light.') or (Copy(k, 1, 9) = 'gui.dark.') then gColors.Values[Copy(k, 5, MaxInt)] := v
