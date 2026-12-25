@@ -91,6 +91,8 @@ Standard desktop keys that were free are bound in both editors (a terminal can o
 `Alt+Left` back to the previous position, `F1` help; File menu: new file `Esc F T`, open/edit `Esc F L`, exit `Esc F X` (it also holds what QEdit had in Quit; Copy and Paste head the Edit menu). mkeditg adds `Alt+Enter`
 full screen, `Ctrl+0` normal text size, and the grey keypad `+ - *` as keys of their own (`key KP+ = Copy` etc.).
 
+**Markdown preview** (mkeditg): View > Markdown preview, or `Ctrl+Shift+M`, shows the file as formatted text in a pane beside the editor (headings, emphasis, lists, quotes, code, tables, pictures, links that open in the browser). It follows your edits a moment after you stop typing and your cursor position as you move; a very long file (over 2 MB) shows only its start. The conversion is mkdoc's (a submodule: `git clone --recursive`).
+
 Things a terminal cannot do, and what replaces them: **Ctrl-M is Enter**, so macro recording is
 `F12` (or `^OM`); *ExecuteScrap* (Ctrl-Enter) is `F11`. Alt+key is Esc+key, so some terminals need
 "Alt sends Escape" turned on. Shift/Ctrl/Alt with F-keys and arrows use xterm sequences.
@@ -160,7 +162,7 @@ on the screen (`-k NAME` selects tests, `-v` prints the screen on failure).
 | `src/uApp.pas` + `app_*.inc` | the editor core, no screen code: windows, keys, all commands; `app_edit` typing/line commands, `app_block` blocks and buffers, `app_files` files/windows/macros/print, `app_search`, `app_tools` undo/build/grep/tags, `app_select` selections and clipboard, `app_exec` the command dispatcher. The front end supplies prompts, menus, help, drawing as virtual methods |
 | `src/uTermApp.pas` + `term_ui.inc` | the terminal front end (Video unit cell buffer, prompts, menus, help, colours) |
 | `src/uHelpData.pas`, `uSys.pas`, `uKeyDefs.pas` | shared: help data, the few OS calls, key names |
-| `gui/` | mkeditg: `uMain` (window, drawing, mouse), `uGuiApp` (the GUI front end of the core), `uDialogs`, `uTheme`, `uKeyMap` |
+| `gui/` | mkeditg: `uMain` (window, drawing, mouse), `uGuiApp` (the GUI front end of the core), `uDialogs`, `uEditTheme`, `uKeyMap` |
 | `src/uDoc.pas` | sliding-buffer document, temp-file chunk stacks, saving |
 | `src/uDefs.pas` | command list, default key bindings, menus, help text |
 | `src/uKeys.pas` | key decoder (modifiers, UTF-8, bracketed paste, hang-up) |

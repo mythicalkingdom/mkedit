@@ -100,6 +100,15 @@ def opens_a_file_and_dumps_it(env):
     assert d["file"].endswith("a.txt")
 
 @test
+def markdown_preview_pane_opens_beside_the_editor(env):
+    env.write("a.md", "# Title\n\ntext with **bold** and a [link](http://x.org)\n\n| a | b |\n|---|---|\n| 1 | 2 |\n")
+    d = gui(env, ["a.md"], extra=["--dialog", "markdown"])
+    eq(d["mdpreview"], "1")
+    eq(d["lines"][:1], ["# Title"])
+    d = gui(env, ["a.md"])
+    eq(d["mdpreview"], "0")
+
+@test
 def typing_and_enter(env):
     env.write("a.txt", "x\n")
     d = gui(env, ["a.txt"], T("hello") + " ENTER " + T("world"))

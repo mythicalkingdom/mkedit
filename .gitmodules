@@ -4,3 +4,9 @@
 [submodule "mktui"]
 	path = mktui
 	url = https://github.com/mythicalkingdom/mktui.git
+[submodule "mkdoc"]
+	path = mkdoc
+	url = https://github.com/mythicalkingdom/mkdoc
+[submodule "mkgui"]
+	path = mkgui
+	url = https://github.com/mythicalkingdom/mkgui

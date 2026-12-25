@@ -7,7 +7,7 @@ interface
 
 uses
   Classes, SysUtils, Types, Graphics, Forms, Controls, StdCtrls, ExtCtrls, Dialogs, Math, LCLType, BCButton,
-  BGRABitmap, BGRABitmapTypes, uTheme;
+  BGRABitmap, BGRABitmapTypes, uEditTheme;
 
 function InputDialog(Owner: TForm; const Th: TTheme; const Title, Initial: String; out Res: String): Boolean;
 function AskDialog(Owner: TForm; const Th: TTheme; const Text, Valid: String): Char;

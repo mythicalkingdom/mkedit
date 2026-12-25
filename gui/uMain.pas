@@ -9,7 +9,7 @@ interface
 uses
   Classes, SysUtils, StrUtils, Graphics, Forms, Controls, StdCtrls, ExtCtrls, Menus, Clipbrd, LCLType, Math, Types,
   Dialogs, BGRABitmap, BGRABitmapTypes, BGRAVirtualScreen,
-  uTheme, uDialogs, uKeyDefs, uKeyMap, uText, uCP437, uDoc, uDefs, uHelpData, uApp, uGuiApp;
+  uEditTheme, uMdView, uDialogs, uKeyDefs, uKeyMap, uText, uCP437, uDoc, uDefs, uHelpData, uApp, uGuiApp;
 
 type
   TMenuItemDef = record
@@ -44,7 +44,10 @@ type
     Theme, LightT, DarkT: TTheme;
     Dark: Boolean;
     MenuBar, TabBar, Editor, StatusBar, Drop: TBGRAVirtualScreen;
-    CaretTimer, ScriptTimer, SaveTimer: TTimer;
+    CaretTimer, ScriptTimer, SaveTimer, MdTimer: TTimer;
+    MdPane: TMdPreview;
+    MdSplit: TSplitter;
+    MdLastLine: Int64;
     CaretOn: Boolean;
     Mz: TBGRABitmap;
     SansName, MonoName: String;
@@ -79,6 +82,8 @@ type
     procedure SaveSettings;
     procedure UpdateView;
     procedure AfterKey;
+    procedure MdToggle;
+    procedure MdTick(Sender: TObject);
     procedure Feed(const K: TKey);
     procedure RedrawAll;
     procedure FormKeyDown(Sender: TObject; var Key: Word; Shift: TShiftState);
@@ -159,7 +164,7 @@ begin
 end;
 
 const
-  gFontBigger = 1; gFontSmaller = 2; gFontPick = 3; gColorsPick = 4; gTheme = 5; gLineNums = 6;
+  gFontBigger = 1; gFontSmaller = 2; gFontPick = 3; gColorsPick = 4; gTheme = 5; gLineNums = 6; gMdPreview = 14;
   gKeymapQ = 7; gKeymapC = 8; gKeys = 9; gAbout = 10; gFullscreen = 12; gFontReset = 13;
 
 function PickFont(const Cands: array of String; const Fallback: String): String;
@@ -213,7 +218,7 @@ begin
       WriteLn('  --keys "C-k s ENTER ..."   feed keys, then --screenshot FILE.png / --dump FILE.txt and quit (for tests)');
       WriteLn('  --answer TEXT              a canned reply for the next dialog (repeatable; find: pattern^replacement^options)');
       WriteLn('  --mouse "p:L:C d:L:C w:L:C l:L"   press, drag, select a word, select a line (line, column from 0; for tests)');
-      WriteLn('  --menu N / --dialog find|replace|font|colors|keys|about   show a menu or dialog (for screenshots)');
+      WriteLn('  --menu N / --dialog find|replace|font|colors|keys|about|markdown   show a menu or dialog (for screenshots)');
       Halt(0);
       end
     else C.Files.Add(A);
@@ -301,6 +306,22 @@ begin
   Editor.OnMouseMove := @EditorMouseMove;
   Editor.OnMouseUp := @EditorMouseUp;
   Editor.OnMouseWheel := @EditorWheel;
+  MdViewTheme(Dark);
+  MdPane := TMdPreview.Create(Self);
+  MdPane.Parent := Self;
+  MdPane.Align := alRight;
+  MdPane.Width := S_(520);
+  MdPane.Visible := False;
+  MdSplit := TSplitter.Create(Self);
+  MdSplit.Parent := Self;
+  MdSplit.Align := alRight;
+  MdSplit.Width := S_(5);
+  MdSplit.Visible := False;
+  MdTimer := TTimer.Create(Self);
+  MdTimer.Enabled := False;
+  MdTimer.Interval := 350;
+  MdTimer.OnTimer := @MdTick;
+  MdLastLine := -1;
   Drop := TBGRAVirtualScreen.Create(Self);
   Drop.Parent := Self;
   Drop.Visible := False;
@@ -416,6 +437,7 @@ begin
   AddG(Q, 'Colors…', '', gColorsPick);
   AddG(Q, 'Light / dark theme', 'Ctrl+Shift+D', gTheme);
   AddG(Q, 'Line numbers', '', gLineNums);
+  AddG(Q, 'Markdown preview', 'Ctrl+Shift+M', gMdPreview);
   AddG(Q, 'Keys: QEdit (default)', '', gKeymapQ);
   AddG(Q, 'Keys: desktop shortcuts (Ctrl+C, Ctrl+V, Ctrl+S ...)', '', gKeymapC);
   Q := NewMenu('Help', 'H');
@@ -687,6 +709,7 @@ end;
 
 procedure TMainForm.ApplyTheme;
 begin
+  MdViewTheme(Dark);
   if Dark then Theme := DarkT else Theme := LightT;
   Theme.SansName := SansName;
   Theme.MonoName := MonoName;
@@ -784,6 +807,7 @@ begin
       end;
     gColorsPick: CoreColors(nil);
     gTheme: begin Dark := not Dark; ApplyTheme; SaveSettings; end;
+    gMdPreview: MdToggle;
     gLineNums: begin App.gLineNums := not App.gLineNums; UpdateView; RedrawAll; SaveSettings; end;
     gKeymapQ: SetKeymap('qedit');
     gKeymapC: SetKeymap('cua');
@@ -866,7 +890,40 @@ begin
   CaretOn := True;
   CaretTimer.Enabled := False;
   CaretTimer.Enabled := True;
+  if MdPane.Visible then
+    begin
+    MdTimer.Enabled := False;
+    MdTimer.Enabled := True;
+    end;
   RedrawAll;
+end;
+
+{ the Markdown preview: shown beside the editor, drawn again a moment after the last key }
+procedure TMainForm.MdToggle;
+begin
+  MdPane.Visible := not MdPane.Visible;
+  MdSplit.Visible := MdPane.Visible;
+  MdLastLine := -1;
+  if MdPane.Visible then MdTick(nil) else MdTimer.Enabled := False;
+  UpdateView;
+  RedrawAll;
+end;
+
+procedure TMainForm.MdTick(Sender: TObject);
+var
+  T: String;
+  Trunc: Boolean;
+begin
+  MdTimer.Enabled := False;
+  if (App = nil) or (App.nwins = 0) or (not MdPane.Visible) then Exit;
+  MdPane.SansName := SansName;
+  T := App.DocText(App.CD, 2 * 1024 * 1024, Trunc);
+  MdPane.SetMarkdown(T, ExtractFilePath(App.CD.Name), Trunc);
+  if App.CW.line <> MdLastLine then
+    begin
+    MdLastLine := App.CW.line;
+    MdPane.ScrollFraction := App.CW.line / Max(1, App.CD.EstimatedLines);
+    end;
 end;
 
 procedure TMainForm.FormResizeEvt(Sender: TObject);
@@ -908,6 +965,7 @@ var
   K: TKey;
 begin
   if MenuActive then begin MenuKey(Key, Shift); Exit; end;
+  if (Key = VK_M) and (Shift = [ssCtrl, ssShift]) then begin Key := 0; DoGuiCmd(gMdPreview); Exit; end;
   if (Key = VK_D) and (Shift = [ssCtrl, ssShift]) then begin Key := 0; DoGuiCmd(gTheme); Exit; end;
   if (Key = VK_RETURN) and (Shift = [ssAlt]) and (not App.Waiting) then begin Key := 0; DoGuiCmd(gFullscreen); Exit; end;
   if ((Key = VK_0) or (Key = VK_NUMPAD0)) and (Shift = [ssCtrl]) and (not App.Waiting) then begin Key := 0; DoGuiCmd(gFontReset); Exit; end;
@@ -1558,6 +1616,7 @@ begin
       'about': DoGuiCmd(gAbout);
       'keys': DoGuiCmd(gKeys);
       'font': DoGuiCmd(gFontPick);
+      'markdown': DoGuiCmd(gMdPreview);
       'colors': DoGuiCmd(gColorsPick);
       'find': begin Ev := 'IW'; FindReplaceDialog(Self, Theme, False, Fp, Fr, Ev); end;
       'replace': begin Ev := 'I'; Fp := 'foo'; Fr := 'bar'; FindReplaceDialog(Self, Theme, True, Fp, Fr, Ev); end;
@@ -1589,6 +1648,7 @@ begin
       SL.Add('col=' + IntToStr(App.CW.col + 1));
       SL.Add('modified=' + IntToStr(Ord(App.CD.Modified)));
       SL.Add('message=' + App.msgText);
+      if MdPane.Visible then SL.Add('mdpreview=1') else SL.Add('mdpreview=0');
       SL.Add('docs=' + IntToStr(App.docs.Count));
       Ev := '';
       for I := 0 to App.docs.Count - 1 do Ev := Ev + ExtractFileName(TDoc(App.docs[I]).Name) + ',';

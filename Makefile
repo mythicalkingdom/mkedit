@@ -24,12 +24,20 @@ BIN     = $(BUILD)/mkedit
 
 MKRTL   = mkrtl
 MKTUI   = mktui
-SOURCES = $(wildcard $(SRC)/*.pas) $(wildcard $(SRC)/*.inc) $(wildcard $(MKRTL)/src/*.pas) $(wildcard $(MKTUI)/src/*.pas) $(MKRTL)/src/MKFile.pas $(MKTUI)/src/TuiScreen.pas
+MKDOC   = mkdoc
+MKGUI   = mkgui
+SOURCES = $(wildcard $(SRC)/*.pas) $(wildcard $(SRC)/*.inc) $(wildcard $(MKRTL)/src/*.pas) $(wildcard $(MKTUI)/src/*.pas) $(wildcard $(MKDOC)/src/*.pas) $(wildcard $(MKGUI)/src/*.pas) $(MKRTL)/src/MKFile.pas $(MKTUI)/src/TuiScreen.pas
 UNITS   = -Fu$(SRC) -Fi$(SRC) -Fu$(MKRTL)/src -Fi$(MKRTL)/src -Fu$(MKTUI)/src -Fi$(MKTUI)/src
 
 # the base units and the terminal library are git submodules
 $(MKTUI)/src/TuiScreen.pas:
 	git submodule update --init $(MKTUI)
+
+$(MKDOC)/src/uMarkdown.pas:
+	git submodule update --init $(MKDOC)
+
+$(MKGUI)/src/uRichView.pas:
+	git submodule update --init $(MKGUI)
 
 $(MKRTL)/src/MKFile.pas:
 	git submodule update --init $(MKRTL)

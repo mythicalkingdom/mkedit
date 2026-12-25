@@ -1,4 +1,4 @@
-unit uTheme;
+unit uEditTheme;
 {$mode objfpc}{$H+}
 { colors, the screen scale and the flat button style shared by the main window and the dialogs }
 

@@ -7,7 +7,7 @@ interface
 
 uses
   Classes, SysUtils, Forms, Controls, Dialogs, Clipbrd, LCLType, Graphics, Math, {$IFDEF UNIX}BaseUnix, Unix,{$ENDIF}
-  uKeyDefs, uText, uDoc, uDefs, uHelpData, uApp, uTheme, uDialogs;
+  uKeyDefs, uText, uDoc, uDefs, uHelpData, uApp, uEditTheme, uDialogs;
 
 const
   { gui.keymap = cua : the usual desktop shortcuts (Ctrl+C, Ctrl+X, Ctrl+V, Ctrl+Z, Ctrl+S ...) on top of the

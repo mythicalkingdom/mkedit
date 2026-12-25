@@ -10,7 +10,7 @@ uses
 
 const
   FileEditPrompt = 'File(s) to edit (a wildcard like *.c gives a pick list): <Esc = abort>';
-  VERSION = '0.1.9';
+  VERSION = '0.2.0';
   MAXWIN = 8;
 
 function ConfigDir: string;
@@ -153,6 +153,7 @@ type
     procedure SavePrev;
     { --- shared state queries used by every front end --- }
     function StatusText(w: TWin): string;
+    function DocText(d: TDoc; maxBytes: Integer; out truncated: Boolean): string;   { the whole text of a document (up to maxBytes), lines ended by LF; the windows are put back where they were }
     function HdrRows: Integer;                 { rows above the text of each window: a title row when there are several windows, else none }
     function WinRows(w: TWin): Integer;        { text rows of a window }
     { the parts of the status line at the bottom of the screen }
@@ -714,6 +715,40 @@ begin
     else begin c1 := 0; c2 := MaxInt; end;
   end;
   Result := True;
+end;
+
+{ The whole text of a document, read through the sliding buffer (so it holds the edits that are not saved). The windows
+  that show the document are put back afterwards. }
+function TApp.DocText(d: TDoc; maxBytes: Integer; out truncated: Boolean): string;
+var
+  ln, got: Int64;
+  s: string;
+  i: Integer;
+  parts: TStringList;
+  total: Integer;
+begin
+  truncated := False;
+  parts := TStringList.Create;
+  try
+    total := 0;
+    ln := 0;
+    repeat
+      got := d.Seek(ln);
+      if got <> ln then Break;
+      s := d.Get(ln);
+      Inc(total, Length(s) + 1);
+      if total > maxBytes then begin truncated := True; Break; end;
+      parts.Add(s);
+      if d.LastLineKnown and (ln >= d.LastLine) then Break;
+      Inc(ln);
+    until False;
+    parts.LineBreak := #10;
+    Result := parts.Text;
+  finally
+    parts.Free;
+  end;
+  for i := 0 to nwins - 1 do
+    if wins[i].doc = d then SyncWin(wins[i]);
 end;
 
 function TApp.HdrRows: Integer;
